@@ -29,14 +29,6 @@
   e o botão fica desativado. Nesta versão a conferência do token (emissor,
   audiência, validade, domínio) é feita na tela; a verificação completa de
   assinatura pede backend na hospedagem definitiva.
-
-  INTEGRAÇÃO IOB (Folha): procure por "IOB" neste arquivo.
-  - DEFAULT_IOB_CONFIG: códigos de evento, horas e layout do TXT (editável
-    também pela tela "Integração IOB", sem mexer no código).
-  - buildIobRecords() / validateIobRecords() / renderIobLine(): geração do
-    arquivo de importação de horas/valores.
-  As posições exatas do layout da IOB não são públicas: confirme códigos e
-  layout com o DP/IOB antes do uso real.
   ============================================================================
 -->
 <style>
@@ -165,8 +157,6 @@ th{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.0
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   background:var(--navy);color:#fff;padding:.7rem 1.1rem;border-radius:10px;z-index:80;box-shadow:var(--shadow);
   max-width:92vw;text-align:center;font-weight:600}
-pre.preview{background:var(--navy2);color:#cfe8d8;border-radius:10px;padding:.9rem;overflow:auto;
-  font-family:ui-monospace,Consolas,monospace;font-size:.85rem;white-space:pre;max-height:300px}
 code.k{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;
   font-family:ui-monospace,Consolas,monospace;font-size:.86em}
 @media print{
@@ -192,28 +182,10 @@ var LOGIN_DOMAIN = "acmrio.org.br"; /* só e-mails deste domínio nos novos cada
    direto), o administrador pode informar o Client ID em "Usuários". */
 var GOOGLE_CLIENT_ID = "" /*__GOOGLE_CLIENT_ID__*/;
 
-/* ---- IOB: valores iniciais (editáveis na tela "Integração IOB") ---- */
-var DEFAULT_IOB_CONFIG = {
-  eventoFaltaNaoJustificada: "",   /* código do evento (3 ou 5 dígitos) */
-  eventoFaltaJustificada: "",
-  eventoAtraso: "",
-  modo: "horas",                   /* "horas" (HHHMM) ou "valor" */
-  horasPorFalta: "00400",          /* HHHMM por falta — confirme com o DP */
-  horasPorAtraso: "00100",
-  valorPorFalta: "",               /* usado só se modo = "valor" */
-  valorPorAtraso: "",
-  eventoDigitos: 3,                /* 3 ou 5 */
-  vinculoPreenchimento: "zeros",   /* zeros | espacos | nenhum */
-  separador: "",                   /* "", ";" ou "\t" — só se o layout pedir */
-  template: "{codigo}{evento}{horas}{vinculo}",
-  cabecalho: ""                    /* linha inicial opcional do TXT */
-};
-
 /* ============================ ESTADO ============================ */
 function emptyState(){
   return { users:[], turmas:[], alunos:[], chamadas:[], justificativas:[],
-           atendimentos:[], audit:[], googleClientId:"",
-           iob: JSON.parse(JSON.stringify(DEFAULT_IOB_CONFIG)) };
+           atendimentos:[], audit:[], googleClientId:"" };
 }
 var S = loadState();
 var view = "dashboard";
@@ -227,9 +199,14 @@ function loadState(){
     if(!raw) return emptyState();
     var d = JSON.parse(raw), e = emptyState();
     for(var k in e){ if(d[k] !== undefined) e[k] = d[k]; }
-    e.iob = Object.assign({}, DEFAULT_IOB_CONFIG, d.iob || {});
-    return e;
+    return dropIobData(e);
   }catch(err){ return emptyState(); }
+}
+/* A integração IOB foi retirada: apaga o que ficou dela em dados antigos. */
+function dropIobData(st){
+  delete st.iob;
+  (st.alunos||[]).forEach(function(a){ delete a.iobCodigo; delete a.iobVinculo; });
+  return st;
 }
 function save(){
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); }
@@ -314,115 +291,6 @@ function alunoStats(alunoId){
   var freq= total? Math.round(((p+at)/total)*100) : null;
   return {total:total,presentes:p,faltas:f,atrasos:at,faltasJustificadas:fj,
           faltasNaoJustificadas:f-fj,frequencia:freq,records:recs};
-}
-
-/* ============================ INTEGRAÇÃO IOB ============================
-   IOB Folha de Pagamento — importação de horas/valores (ajuda oficial IOB,
-   artigo 14924): Módulos > Pagamento mensal > Importação >
-   Importação de horas/valores. O TXT leva, por lançamento:
-   Código do Funcionário (até 5 dígitos) · Evento (3 ou 5 dígitos) ·
-   Horas em HHHMM (ex.: 00230 = 2h30) OU Valor (até 10 dígitos) ·
-   Vínculo (até 20 dígitos).
-   As posições exatas do layout não são públicas, por isso a geração abaixo é
-   configurável (tela "Integração IOB"): códigos de evento, horas por
-   falta/atraso, larguras/preenchimento e o modelo da linha (template).
-   Confirme códigos e layout com o DP/IOB antes do uso real.               */
-function hhhmmToMinutes(v){
-  v=String(v||"").replace(/\D/g,"");
-  if(!/^\d{5}$/.test(v)) return null;
-  var h=parseInt(v.slice(0,3),10), m=parseInt(v.slice(3),10);
-  return m>59 ? null : h*60+m;
-}
-function minutesToHHHMM(min){
-  var h=Math.floor(min/60), m=min%60;
-  return String(h).padStart(3,"0")+String(m).padStart(2,"0");
-}
-/* Agrupa faltas/atrasos do período por aluno + evento, somando as horas. */
-function buildIobRecords(opts){
-  var cfg=S.iob, groups={}, order=[];
-  flatRecords().forEach(function(r){
-    if(r.status==="presente") return;
-    if(opts.start && r.date<opts.start) return;
-    if(opts.end && r.date>opts.end) return;
-    if(opts.turmaId && r.turmaId!==opts.turmaId) return;
-    var tipo, evento, minutos;
-    if(r.status==="atraso"){
-      if(!opts.incluirAtrasos) return;
-      tipo="Atraso"; evento=cfg.eventoAtraso; minutos=hhhmmToMinutes(cfg.horasPorAtraso);
-    }else if(r.justStatus==="aprovada"){
-      if(!opts.incluirJustificadas) return;
-      tipo="Falta justificada"; evento=cfg.eventoFaltaJustificada; minutos=hhhmmToMinutes(cfg.horasPorFalta);
-    }else{
-      if(!opts.incluirNaoJustificadas) return;
-      tipo="Falta não justificada"; evento=cfg.eventoFaltaNaoJustificada; minutos=hhhmmToMinutes(cfg.horasPorFalta);
-    }
-    var a=alunoById(r.alunoId)||{};
-    var key=r.alunoId+"|"+tipo;
-    if(!groups[key]){
-      groups[key]={ alunoId:r.alunoId, aluno:r.aluno, cpf:r.cpf, matricula:r.matricula,
-        turma:r.turma, tipo:tipo, evento:String(evento||"").trim(),
-        codigo:String(a.iobCodigo||"").trim(), vinculo:String(a.iobVinculo||"").trim(),
-        qtd:0, minutos:0, datas:[] };
-      order.push(key);
-    }
-    groups[key].qtd++; groups[key].minutos+=(minutos||0); groups[key].datas.push(r.date);
-  });
-  return order.map(function(k){return groups[k];})
-    .sort(function(x,y){ return x.aluno.localeCompare(y.aluno)||x.tipo.localeCompare(y.tipo); });
-}
-function validateIobRecords(records){
-  var cfg=S.iob, errs=[], warns=[];
-  [["Falta não justificada",cfg.eventoFaltaNaoJustificada],
-   ["Falta justificada",cfg.eventoFaltaJustificada],
-   ["Atraso",cfg.eventoAtraso]].forEach(function(p){
-    var used=records.some(function(r){return r.tipo===p[0];});
-    if(used && !/^\d{3}$|^\d{5}$/.test(String(p[1]||"").trim()))
-      errs.push("Informe o código do evento de “"+p[0]+"” (3 ou 5 dígitos) — peça ao DP.");
-  });
-  if(cfg.modo==="horas"){
-    if(hhhmmToMinutes(cfg.horasPorFalta)===null) errs.push("“Horas por falta” precisa estar em HHHMM (ex.: 00400 = 4h).");
-    if(hhhmmToMinutes(cfg.horasPorAtraso)===null) errs.push("“Horas por atraso” precisa estar em HHHMM (ex.: 00100 = 1h).");
-  }else{
-    if(!/^\d{1,10}$/.test(String(cfg.valorPorFalta||"").trim())) errs.push("“Valor por falta” precisa ter até 10 dígitos (só números).");
-    if(!/^\d{1,10}$/.test(String(cfg.valorPorAtraso||"").trim())) errs.push("“Valor por atraso” precisa ter até 10 dígitos (só números).");
-  }
-  records.forEach(function(r){
-    if(!/^\d{1,5}$/.test(r.codigo)) errs.push(r.aluno+": código do funcionário IOB ausente ou com mais de 5 dígitos (cadastro do aluno).");
-    if(r.vinculo && !/^\d{1,20}$/.test(r.vinculo)) errs.push(r.aluno+": vínculo com mais de 20 dígitos ou com letras.");
-    if(!r.vinculo) warns.push(r.aluno+": sem vínculo IOB cadastrado — confira se a importação exige.");
-    if(r.minutos>599*60+59) errs.push(r.aluno+": horas somadas passam do formato HHHMM.");
-  });
-  if(!records.length) warns.push("Nenhuma falta/atraso no período e filtros escolhidos.");
-  return {errors:errs,warnings:warns};
-}
-function iobFields(r){
-  var cfg=S.iob;
-  var valor = r.tipo==="Atraso" ? String(cfg.valorPorAtraso||"") : String(cfg.valorPorFalta||"");
-  var vinculo=r.vinculo;
-  if(cfg.vinculoPreenchimento==="zeros" && vinculo) vinculo=vinculo.padStart(20,"0");
-  if(cfg.vinculoPreenchimento==="espacos") vinculo=vinculo.padEnd(20," ");
-  return {
-    codigo: r.codigo.padStart(5,"0"),
-    evento: r.evento.padStart(Number(cfg.eventoDigitos)===5?5:3,"0"),
-    horas: minutesToHHHMM(r.minutos),
-    valor: valor.replace(/\D/g,"").padStart(10,"0"),
-    vinculo: vinculo,
-    cpf: String(r.cpf||"").replace(/\D/g,""),
-    matricula: r.matricula||"", nome: r.aluno, turma: r.turma,
-    tipo: r.tipo, qtd: String(r.qtd)
-  };
-}
-function renderIobLine(r){
-  var cfg=S.iob, f=iobFields(r), sep=cfg.separador==="tab"?"\t":(cfg.separador||"");
-  var line=String(cfg.template||"{codigo}{evento}{horas}{vinculo}")
-    .replace(/\{(\w+)\}/g,function(m,k){ return f[k]!==undefined?f[k]:m; });
-  return sep ? line.split("|").join(sep) : line;
-}
-function buildIobTxt(records){
-  var lines=[];
-  if(S.iob.cabecalho) lines.push(S.iob.cabecalho);
-  records.forEach(function(r){ lines.push(renderIobLine(r)); });
-  return lines.join("\r\n")+(lines.length?"\r\n":"");
 }
 
 /* ============================ AUTENTICAÇÃO ============================ */
@@ -682,7 +550,6 @@ var NAV=[
   {id:"turmas",label:"Turmas",icon:"▤",roles:["admin","professor","assistente"]},
   {id:"usuarios",label:"Usuários",icon:"⚿",roles:["admin"]},
   {id:"relatorios",label:"Relatórios",icon:"≣",roles:["admin","professor","assistente"]},
-  {id:"iob",label:"Integração IOB",icon:"⇪",roles:["admin","assistente"]},
   {id:"auditoria",label:"Auditoria",icon:"◷",roles:["admin"]}
 ];
 function go(v,arg){ view=v; viewArg=arg||null; render(); window.scrollTo(0,0); }
@@ -708,10 +575,9 @@ function render(){
   +'</aside><main class="main" id="main"></main></div>';
   var main=document.getElementById("main");
   var views={dashboard:vDashboard,chamada:vChamada,assistente:vAssistente,alunos:vAlunos,
-             turmas:vTurmas,usuarios:vUsuarios,relatorios:vRelatorios,iob:vIob,
+             turmas:vTurmas,usuarios:vUsuarios,relatorios:vRelatorios,
              auditoria:vAuditoria,perfil:vPerfil};
   main.innerHTML=(views[view]||vDashboard)();
-  if(view==="iob") refreshIobPreview();
 }
 function downloadHtml(){
   download("controle-de-frequencia-jovens-aprendizes.html",
@@ -1071,7 +937,7 @@ function justReview(id){
     +'<button class="btn danger" onclick="justDecide(\''+j.id+'\',\'reprovada\')">Reprovar</button>'
     +'<button class="btn" onclick="justDecide(\''+j.id+'\',\'pendente\')">Voltar para pendente</button>'
     +'<button class="btn ghost" onclick="closeModal()">Fechar</button></div>'
-    +'<p class="muted small">Aprovar não apaga a falta: ela passa a contar como justificada nos indicadores, relatórios e na exportação IOB.</p>');
+    +'<p class="muted small">Aprovar não apaga a falta: ela passa a contar como justificada nos indicadores, nos relatórios.</p>');
 }
 function justDecide(id,status){
   var j=S.justificativas.find(function(x){return x.id===id;}); if(!j) return;
@@ -1121,7 +987,7 @@ function vAlunos(){
 }
 function alunoForm(id){
   var a=id?alunoById(id):{name:"",cpf:"",matricula:"",turmaId:"",course:"",entryDate:todayISO(),
-    status:"ativo",contact:"",iobCodigo:"",iobVinculo:""};
+    status:"ativo",contact:""};
   openModal('<h2>'+(id?"Editar aluno":"Novo aluno")+'</h2>'
     +'<form onsubmit="return alunoSave(event,\''+(id||"")+'\')">'
     +'<label class="f" for="al-name">Nome completo *</label><input id="al-name" type="text" required value="'+esc(a.name)+'">'
@@ -1137,12 +1003,6 @@ function alunoForm(id){
     +'<option value="ativo"'+(a.status!=="inativo"?" selected":"")+'>Ativo</option>'
     +'<option value="inativo"'+(a.status==="inativo"?" selected":"")+'>Inativo</option></select></div></div>'
     +'<label class="f" for="al-contact">Contato (telefone/e-mail)</label><input id="al-contact" type="text" value="'+esc(a.contact||"")+'">'
-    +'<h3 style="margin-top:1rem">Integração IOB</h3>'
-    +'<div class="grid g2"><div><label class="f" for="al-iob-cod">Código do funcionário (até 5 dígitos)</label>'
-    +'<input id="al-iob-cod" type="text" inputmode="numeric" maxlength="5" value="'+esc(a.iobCodigo||"")+'" placeholder="Ex.: 00123"></div>'
-    +'<div><label class="f" for="al-iob-vinc">Vínculo (até 20 dígitos)</label>'
-    +'<input id="al-iob-vinc" type="text" inputmode="numeric" maxlength="20" value="'+esc(a.iobVinculo||"")+'"></div></div>'
-    +'<p class="muted small">Usados na exportação para a IOB Folha. Confirme os códigos com o DP.</p>'
     +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar aluno</button>'
     +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
 }
@@ -1151,10 +1011,8 @@ function alunoSave(ev,id){
   var cpf=val("al-cpf"), mat=val("al-mat");
   var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(mat&&x.matricula===mat));});
   if(dup){ toast("Já existe aluno com esse CPF ou matrícula: "+dup.name); return false; }
-  var cod=val("al-iob-cod").replace(/\D/g,""), vinc=val("al-iob-vinc").replace(/\D/g,"");
   var data={name:val("al-name"),cpf:cpf,matricula:mat,turmaId:val("al-turma"),course:val("al-course"),
-    entryDate:val("al-entry"),status:val("al-status"),contact:val("al-contact"),
-    iobCodigo:cod,iobVinculo:vinc};
+    entryDate:val("al-entry"),status:val("al-status"),contact:val("al-contact")};
   if(id){
     Object.assign(alunoById(id),data);
     audit("Aluno editado",data.name);
@@ -1417,8 +1275,7 @@ function importBackup(input){
         +'<div class="row" style="margin-top:1rem"><button class="btn danger" id="bk-confirm">Substituir dados</button>'
         +'<button class="btn" onclick="closeModal()">Cancelar</button></div>');
       document.getElementById("bk-confirm").onclick=function(){
-        S=Object.assign(emptyState(),d);
-        S.iob=Object.assign({},DEFAULT_IOB_CONFIG,d.iob||{});
+        S=dropIobData(Object.assign(emptyState(),d));
         audit("Backup importado",file.name); save(); closeModal();
         sessionStorage.removeItem(SESSION_KEY); render();
         toast("Backup importado. Entre com um usuário do backup.");
@@ -1535,155 +1392,6 @@ function reportPrintable(){
   download("relatorio-frequencia-"+todayISO()+".html",html,"text/html;charset=utf-8");
   audit("Relatório para PDF exportado",recs.length+" registros em HTML imprimível"); save();
   toast("Relatório baixado: abra o arquivo e salve em PDF pela impressão.");
-}
-
-/* ============================ TELA INTEGRAÇÃO IOB ============================ */
-function iobOpts(){
-  var f=filters.iob||{};
-  return { start:f.start||"", end:f.end||"", turmaId:f.turmaId||"",
-    incluirNaoJustificadas:f.incNJ!==false, incluirJustificadas:!!f.incJ,
-    incluirAtrasos:f.incA!==false };
-}
-function vIob(){
-  var c=S.iob, f=filters.iob||(filters.iob={});
-  var now=new Date();
-  if(!f.start) f.start=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-01";
-  if(!f.end) f.end=todayISO();
-  function field(id,label,value,attrs,hint){
-    return '<div><label class="f" for="'+id+'">'+label+'</label>'
-      +'<input id="'+id+'" type="text" value="'+esc(value)+'" '+(attrs||"")+' oninput="iobConfigChange()">'
-      +(hint?'<p class="muted small">'+hint+'</p>':"")+'</div>';
-  }
-  return '<h1>Integração IOB</h1>'
-    +'<p class="muted">Gera o arquivo TXT de <b>importação de horas/valores</b> da IOB Folha a partir das faltas e atrasos, '
-    +'para o DP importar em <b>Módulos &gt; Pagamento mensal &gt; Importação &gt; Importação de horas/valores</b> '
-    +'(ajuda oficial da IOB, artigo 14924).</p>'
-    +'<div class="alert warn"><b>Antes do uso real:</b> as posições exatas do layout da IOB não são públicas. '
-    +'Confirme com o DP/IOB os códigos de evento, as horas por falta/atraso e o layout da linha. '
-    +'Faça uma importação de teste e confira o resultado na Folha antes de valer para o pagamento.</div>'
-    +'<section class="card"><h2>1 · Período e o que entra</h2><div class="grid g3">'
-    +'<div><label class="f" for="iob-start">De</label><input id="iob-start" type="date" value="'+f.start+'" onchange="iobFilterChange()"></div>'
-    +'<div><label class="f" for="iob-end">Até</label><input id="iob-end" type="date" value="'+f.end+'" onchange="iobFilterChange()"></div>'
-    +'<div><label class="f" for="iob-turma">Turma</label><select id="iob-turma" onchange="iobFilterChange()">'
-    +'<option value="">Todas</option>'
-    +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(f.turmaId===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
-    +'</select></div></div>'
-    +'<div class="row" style="margin-top:.8rem">'
-    +'<label class="check"><input type="checkbox" id="iob-inc-nj" '+(f.incNJ!==false?"checked":"")+' onchange="iobFilterChange()"> Faltas não justificadas</label>'
-    +'<label class="check"><input type="checkbox" id="iob-inc-j" '+(f.incJ?"checked":"")+' onchange="iobFilterChange()"> Faltas justificadas</label>'
-    +'<label class="check"><input type="checkbox" id="iob-inc-a" '+(f.incA!==false?"checked":"")+' onchange="iobFilterChange()"> Atrasos</label>'
-    +'</div></section>'
-    +'<section class="card"><h2>2 · Códigos de evento e horas (confirmar com o DP)</h2>'
-    +'<div class="grid g3">'
-    +field("iob-ev-nj","Evento — falta não justificada",c.eventoFaltaNaoJustificada,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
-    +field("iob-ev-j","Evento — falta justificada",c.eventoFaltaJustificada,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
-    +field("iob-ev-a","Evento — atraso",c.eventoAtraso,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
-    +'<div><label class="f" for="iob-modo">Lançar como</label><select id="iob-modo" onchange="iobConfigChange()">'
-    +'<option value="horas"'+(c.modo==="horas"?" selected":"")+'>Horas (HHHMM)</option>'
-    +'<option value="valor"'+(c.modo==="valor"?" selected":"")+'>Valor (até 10 dígitos)</option></select></div>'
-    +field("iob-h-falta","Horas por falta (HHHMM)",c.horasPorFalta,'inputmode="numeric" maxlength="5" placeholder="00400"',"Ex.: 00400 = 4h · 00230 = 2h30")
-    +field("iob-h-atraso","Horas por atraso (HHHMM)",c.horasPorAtraso,'inputmode="numeric" maxlength="5" placeholder="00100"')
-    +field("iob-v-falta","Valor por falta (se modo = valor)",c.valorPorFalta,'inputmode="numeric" maxlength="10"')
-    +field("iob-v-atraso","Valor por atraso (se modo = valor)",c.valorPorAtraso,'inputmode="numeric" maxlength="10"')
-    +'<div><label class="f" for="iob-ev-dig">Evento com</label><select id="iob-ev-dig" onchange="iobConfigChange()">'
-    +'<option value="3"'+(Number(c.eventoDigitos)===3?" selected":"")+'>3 dígitos</option>'
-    +'<option value="5"'+(Number(c.eventoDigitos)===5?" selected":"")+'>5 dígitos</option></select></div>'
-    +'</div>'
-    +'<p class="muted small">O código do funcionário (até 5 dígitos) e o vínculo (até 20 dígitos) de cada aluno '
-    +'ficam no cadastro do aluno, na aba Jovens Aprendizes.</p></section>'
-    +'<section class="card"><h2>3 · Layout da linha do TXT</h2>'
-    +'<label class="f" for="iob-template">Modelo da linha</label>'
-    +'<input id="iob-template" type="text" value="'+esc(c.template)+'" oninput="iobConfigChange()" '
-    +'style="font-family:ui-monospace,Consolas,monospace">'
-    +'<p class="muted small">Campos disponíveis: <code class="k">{codigo}</code> funcionário (5 dígitos, zeros à esquerda) · '
-    +'<code class="k">{evento}</code> · <code class="k">{horas}</code> HHHMM somadas no período · '
-    +'<code class="k">{valor}</code> (10 dígitos) · <code class="k">{vinculo}</code> · '
-    +'<code class="k">{cpf}</code> · <code class="k">{matricula}</code> · <code class="k">{nome}</code> · '
-    +'<code class="k">{turma}</code> · <code class="k">{tipo}</code> · <code class="k">{qtd}</code>. '
-    +'Se o layout usar separador, escreva <code class="k">|</code> entre os campos no modelo e escolha o separador abaixo.</p>'
-    +'<div class="grid g3">'
-    +'<div><label class="f" for="iob-sep">Separador (troca o | do modelo)</label><select id="iob-sep" onchange="iobConfigChange()">'
-    +'<option value=""'+(!c.separador?" selected":"")+'>Nenhum (posições fixas)</option>'
-    +'<option value=";"'+(c.separador===";"?" selected":"")+'>Ponto e vírgula (;)</option>'
-    +'<option value="tab"'+(c.separador==="tab"?" selected":"")+'>Tabulação</option></select></div>'
-    +'<div><label class="f" for="iob-vinc-pad">Preenchimento do vínculo</label><select id="iob-vinc-pad" onchange="iobConfigChange()">'
-    +'<option value="zeros"'+(c.vinculoPreenchimento==="zeros"?" selected":"")+'>Zeros à esquerda (20 dígitos)</option>'
-    +'<option value="espacos"'+(c.vinculoPreenchimento==="espacos"?" selected":"")+'>Espaços à direita (20 posições)</option>'
-    +'<option value="nenhum"'+(c.vinculoPreenchimento==="nenhum"?" selected":"")+'>Sem preenchimento</option></select></div>'
-    +field("iob-header","Linha de cabeçalho (opcional)",c.cabecalho,"","Deixe vazio se o layout não pedir.")
-    +'</div></section>'
-    +'<section class="card"><h2>4 · Prévia, conferência e download</h2>'
-    +'<div id="iob-checks"></div>'
-    +'<div id="iob-table"></div>'
-    +'<label class="f">Prévia do TXT</label><pre class="preview" id="iob-preview"></pre>'
-    +'<div class="row"><button class="btn primary" id="iob-dl" onclick="iobDownloadTxt()">Baixar TXT para a IOB</button>'
-    +'<button class="btn navy" onclick="iobDownloadCsv()">Baixar CSV de conferência</button>'
-    +'<button class="btn" onclick="iobCopy()">Copiar prévia</button></div>'
-    +'<p class="muted small">As horas são somadas por aluno e tipo de evento dentro do período. '
-    +'Confira o CSV com o DP antes de importar.</p></section>';
-}
-function iobFilterChange(){
-  filters.iob={start:val("iob-start"),end:val("iob-end"),turmaId:val("iob-turma"),
-    incNJ:document.getElementById("iob-inc-nj").checked,
-    incJ:document.getElementById("iob-inc-j").checked,
-    incA:document.getElementById("iob-inc-a").checked};
-  refreshIobPreview();
-}
-function iobConfigChange(){
-  S.iob={ eventoFaltaNaoJustificada:val("iob-ev-nj"), eventoFaltaJustificada:val("iob-ev-j"),
-    eventoAtraso:val("iob-ev-a"), modo:val("iob-modo"),
-    horasPorFalta:val("iob-h-falta"), horasPorAtraso:val("iob-h-atraso"),
-    valorPorFalta:val("iob-v-falta"), valorPorAtraso:val("iob-v-atraso"),
-    eventoDigitos:Number(val("iob-ev-dig")), template:val("iob-template"),
-    separador:val("iob-sep"), vinculoPreenchimento:val("iob-vinc-pad"),
-    cabecalho:val("iob-header") };
-  save(); refreshIobPreview();
-}
-function refreshIobPreview(){
-  var box=document.getElementById("iob-preview"); if(!box) return;
-  var records=buildIobRecords(iobOpts());
-  var v=validateIobRecords(records);
-  document.getElementById("iob-checks").innerHTML=
-    (v.errors.length?'<div class="alert err"><b>Corrija antes de baixar:</b><br>'+v.errors.map(esc).join("<br>")+'</div>':"")
-    +(v.warnings.length?'<div class="alert warn">'+v.warnings.map(esc).join("<br>")+'</div>':"")
-    +(!v.errors.length&&records.length?'<div class="alert ok">'+records.length+' lançamento(s) prontos para conferência.</div>':"");
-  document.getElementById("iob-table").innerHTML= records.length
-    ? '<table><thead><tr><th>Aluno</th><th>Tipo</th><th>Qtd.</th><th>Código</th><th>Evento</th><th>Horas</th><th>Vínculo</th></tr></thead><tbody>'
-      +records.map(function(r){ var f=iobFields(r);
-          return '<tr><td data-l="Aluno">'+esc(r.aluno)+'</td><td data-l="Tipo">'+esc(r.tipo)+'</td>'
-            +'<td data-l="Qtd.">'+r.qtd+'</td><td data-l="Código">'+esc(f.codigo)+'</td>'
-            +'<td data-l="Evento">'+esc(f.evento)+'</td><td data-l="Horas">'+f.horas+'</td>'
-            +'<td data-l="Vínculo">'+esc(r.vinculo||"—")+'</td></tr>'; }).join("")
-      +'</tbody></table>'
-    : "";
-  box.textContent=buildIobTxt(records)||"(sem lançamentos no período)";
-  var dl=document.getElementById("iob-dl");
-  if(dl) dl.disabled=!!v.errors.length||!records.length;
-}
-function iobDownloadTxt(){
-  var records=buildIobRecords(iobOpts());
-  var v=validateIobRecords(records);
-  if(v.errors.length||!records.length){ toast("Corrija os avisos da prévia antes de baixar."); return; }
-  var f=filters.iob||{};
-  download("iob-horas-valores-"+(f.start||"")+"-a-"+(f.end||"")+".txt",buildIobTxt(records),"text/plain;charset=utf-8");
-  audit("Exportação IOB (TXT)",records.length+" lançamentos · "+fmtDate(f.start)+" a "+fmtDate(f.end));
-  save(); toast("TXT baixado. Importe na IOB Folha e confira o resultado.");
-}
-function iobDownloadCsv(){
-  var records=buildIobRecords(iobOpts());
-  var rows=[["Aluno","CPF","Matrícula","Turma","Tipo","Quantidade","Datas","Código funcionário","Evento","Horas (HHHMM)","Vínculo"]];
-  records.forEach(function(r){ var f=iobFields(r);
-    rows.push([r.aluno,r.cpf,r.matricula,r.turma,r.tipo,r.qtd,
-      r.datas.map(fmtDate).join(", "),f.codigo,f.evento,f.horas,r.vinculo]); });
-  download("iob-conferencia-"+todayISO()+".csv",toCSV(rows),"text/csv;charset=utf-8");
-  audit("Exportação IOB (CSV de conferência)",records.length+" lançamentos"); save();
-}
-function iobCopy(){
-  var txt=document.getElementById("iob-preview").textContent;
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(txt).then(function(){toast("Prévia copiada.");},
-      function(){toast("Não foi possível copiar automaticamente.");});
-  else toast("Cópia automática indisponível neste navegador.");
 }
 
 /* ============================ AUDITORIA ============================ */
