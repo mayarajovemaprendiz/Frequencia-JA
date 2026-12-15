@@ -1,0 +1,1713 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Controle de Frequência – Jovens Aprendizes (HTML único)</title>
+<!--
+  ============================================================================
+  CONTROLE DE FREQUÊNCIA – JOVENS APRENDIZES · HTML ÚNICO
+  ----------------------------------------------------------------------------
+  Arquivo autocontido: HTML + CSS + JavaScript, sem servidor e sem bibliotecas.
+  Os dados ficam no localStorage DESTE navegador (chave abaixo). Para levar os
+  dados para outro aparelho, use "Backup (JSON)" dentro do sistema.
+  O login é apenas uma trava de tela nesta versão — não é segurança real.
+  LOGIN INSTITUCIONAL: só entra quem tem login @acmrio.org.br. Uma conta
+  antiga (login fora do domínio) que acertar a senha é levada a trocar o
+  login pelo próprio e-mail @acmrio.org.br antes de entrar; o administrador
+  também pode trocar em "Usuários". Isto NÃO é SSO
+  corporativo: a senha é a cadastrada aqui, não a senha do e-mail.
+  ENTRAR COM GOOGLE: botão via Google Identity Services. O Client ID vem da
+  variável de ambiente GOOGLE_CLIENT_ID, colocada na página pelo server.js
+  (publicação no Railway); sem servidor, o administrador pode informá-lo
+  na tela "Usuários" > "Entrar com Google".
+  Só entra e-mail @acmrio.org.br já cadastrado e ativo (sem autocadastro).
+  Exige a página hospedada numa origem (https) autorizada no Google Cloud
+  da ACM — abrindo o arquivo local (file://) o Google não autoriza a origem
+  e o botão fica desativado. Nesta versão a conferência do token (emissor,
+  audiência, validade, domínio) é feita na tela; a verificação completa de
+  assinatura pede backend na hospedagem definitiva.
+
+  INTEGRAÇÃO IOB (Folha): procure por "IOB" neste arquivo.
+  - DEFAULT_IOB_CONFIG: códigos de evento, horas e layout do TXT (editável
+    também pela tela "Integração IOB", sem mexer no código).
+  - buildIobRecords() / validateIobRecords() / renderIobLine(): geração do
+    arquivo de importação de horas/valores.
+  As posições exatas do layout da IOB não são públicas: confirme códigos e
+  layout com o DP/IOB antes do uso real.
+  ============================================================================
+-->
+<style>
+:root{
+  --bg:#eef2f5; --surface:#ffffff; --surface2:#f4f7f9; --ink:#17242e; --muted:#5b6b76;
+  --line:#d8e1e7; --navy:#12304a; --navy2:#0c2236; --accent:#0e7c7b; --accent-ink:#ffffff;
+  --green:#1d7a3a; --green-bg:#e2f2e6; --red:#b3261e; --red-bg:#fbe7e5;
+  --amber:#9a6200; --amber-bg:#fdf0d3; --blue:#175d9e; --blue-bg:#e1edf8;
+  --radius:12px; --shadow:0 1px 3px rgba(18,48,74,.10),0 4px 14px rgba(18,48,74,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0e151b; --surface:#18222b; --surface2:#1e2a35; --ink:#e8eff4; --muted:#9db0bd;
+    --line:#2c3d4a; --green-bg:#173a24; --red-bg:#43201d; --amber-bg:#42330f; --blue-bg:#17334d;
+    --shadow:0 1px 3px rgba(0,0,0,.4); }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,input,select,textarea{font:inherit;color:inherit}
+button,[role=button],select,input:not([type=checkbox]):not([type=radio]){min-height:38px}
+h1{font-size:1.45rem;margin:0 0 .25rem} h2{font-size:1.12rem;margin:0 0 .6rem} h3{font-size:1rem;margin:0 0 .5rem}
+p{margin:.35rem 0} .muted{color:var(--muted)} .small{font-size:.85rem}
+a{color:var(--accent)}
+/* ---------- botões e campos ---------- */
+.btn{display:inline-flex;align-items:center;gap:.4rem;justify-content:center;border:1px solid var(--line);
+  background:var(--surface);border-radius:9px;padding:.45rem .9rem;cursor:pointer;font-weight:600;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.navy{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.sm{min-height:34px;padding:.25rem .65rem;font-size:.88rem}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+label.f{display:block;font-weight:600;font-size:.88rem;margin:.55rem 0 .2rem}
+input[type=text],input[type=password],input[type=date],input[type=email],input[type=tel],
+input[type=number],input[type=search],select,textarea{width:100%;padding:.5rem .65rem;border:1px solid var(--line);
+  border-radius:9px;background:var(--surface)}
+textarea{min-height:76px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;gap:.8rem}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.row.between{justify-content:space-between}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:1rem;margin-bottom:1rem}
+.badge{display:inline-block;padding:.1rem .55rem;border-radius:999px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.b-green{background:var(--green-bg);color:var(--green)} .b-red{background:var(--red-bg);color:var(--red)}
+.b-amber{background:var(--amber-bg);color:var(--amber)} .b-blue{background:var(--blue-bg);color:var(--blue)}
+.b-gray{background:var(--surface2);color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:.5rem .55rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.03em}
+@media(max-width:700px){
+  table,thead,tbody,tr,td{display:block;width:100%}
+  thead{display:none}
+  tr{border:1px solid var(--line);border-radius:10px;padding:.45rem .6rem;margin-bottom:.6rem;background:var(--surface)}
+  td{border:none;padding:.28rem 0;display:flex;justify-content:space-between;gap:1rem}
+  td::before{content:attr(data-l);font-weight:700;color:var(--muted);font-size:.8rem;flex:none}
+  td.act{justify-content:flex-start} td.act::before{content:""}
+}
+.empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:1.4rem;text-align:center;color:var(--muted);background:var(--surface2)}
+.alert{border-radius:10px;padding:.7rem .9rem;margin:.7rem 0;font-size:.92rem}
+.alert.warn{background:var(--amber-bg);color:var(--amber)}
+.alert.err{background:var(--red-bg);color:var(--red)}
+.alert.ok{background:var(--green-bg);color:var(--green)}
+.alert.info{background:var(--blue-bg);color:var(--blue)}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:.95rem}
+.stat .n{font-size:1.7rem;font-weight:800;line-height:1.1}
+.stat .t{color:var(--muted);font-size:.86rem;font-weight:600}
+.bar{height:10px;background:var(--surface2);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.check{display:inline-flex;align-items:center;gap:.45rem;padding:.45rem .6rem;border:1px solid var(--line);
+  border-radius:9px;cursor:pointer;font-weight:600;font-size:.9rem;background:var(--surface)}
+.check input{width:19px;height:19px;accent-color:var(--accent)}
+/* ---------- login ---------- */
+.auth-wrap{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:1rem;
+  background:linear-gradient(160deg,var(--navy2),var(--navy) 55%,#155263)}
+.auth{background:var(--surface);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.35);
+  width:100%;max-width:420px;padding:1.6rem}
+.auth .mark{width:52px;height:52px;border-radius:14px;background:var(--navy);color:#fff;display:flex;
+  align-items:center;justify-content:center;font-size:1.5rem;margin-bottom:.8rem}
+.auth h1{font-size:1.3rem}
+.auth .note{margin-top:1rem;font-size:.82rem;color:var(--muted);border-top:1px solid var(--line);padding-top:.7rem}
+/* ---------- layout do sistema ---------- */
+.layout{display:flex;min-height:100dvh}
+.side{width:232px;flex:none;background:var(--navy);color:#dbe7f0;display:flex;flex-direction:column;
+  position:sticky;top:0;height:100dvh;padding:1rem .7rem}
+.side .brand{font-weight:800;color:#fff;font-size:1.02rem;line-height:1.3;padding:.2rem .5rem .9rem}
+.side .brand span{display:block;font-weight:600;font-size:.78rem;color:#9fc3d8}
+.nav{display:flex;flex-direction:column;gap:.15rem}
+.nav button{display:flex;align-items:center;gap:.6rem;width:100%;text-align:left;background:none;border:none;
+  color:#dbe7f0;padding:.55rem .6rem;border-radius:9px;cursor:pointer;font-weight:600}
+.nav button:hover{background:rgba(255,255,255,.08)}
+.nav button.on{background:var(--accent);color:#fff}
+.side .who{margin-top:auto;border-top:1px solid rgba(255,255,255,.18);padding-top:.8rem;font-size:.88rem}
+.side .who b{color:#fff}
+.main{flex:1;min-width:0;padding:1.2rem;max-width:1240px;margin:0 auto;width:100%}
+.topbar{display:none}
+@media(max-width:820px){
+  .layout{flex-direction:column}
+  .side{width:100%;height:auto;position:static;padding:.7rem}
+  .side .brand{padding-bottom:.4rem}
+  .nav{flex-direction:row;flex-wrap:wrap}
+  .nav button{width:auto;padding:.5rem .65rem;font-size:.9rem}
+  .side .who{margin-top:.6rem;display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .main{padding:.9rem}
+}
+/* chamada */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:none;background:var(--surface);padding:.45rem .8rem;cursor:pointer;font-weight:700;min-width:64px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on-p{background:var(--green);color:#fff}
+.seg button.on-f{background:var(--red);color:#fff}
+.seg button.on-a{background:#d98a00;color:#fff}
+.callrow{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;
+  padding:.6rem .2rem;border-bottom:1px solid var(--line)}
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(8,20,30,.55);display:flex;align-items:flex-start;
+  justify-content:center;padding:1rem;overflow:auto;z-index:50}
+.modal{background:var(--surface);border-radius:14px;width:100%;max-width:640px;padding:1.2rem;margin:auto 0;
+  box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--navy);color:#fff;padding:.7rem 1.1rem;border-radius:10px;z-index:80;box-shadow:var(--shadow);
+  max-width:92vw;text-align:center;font-weight:600}
+pre.preview{background:var(--navy2);color:#cfe8d8;border-radius:10px;padding:.9rem;overflow:auto;
+  font-family:ui-monospace,Consolas,monospace;font-size:.85rem;white-space:pre;max-height:300px}
+code.k{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;
+  font-family:ui-monospace,Consolas,monospace;font-size:.86em}
+@media print{
+  .side,.no-print{display:none!important}
+  .layout{display:block}.main{max-width:none;padding:0}
+  body{background:#fff;color:#000}
+  .card,.stat{box-shadow:none}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+"use strict";
+/* ============================ CONFIGURAÇÃO ============================ */
+var STORAGE_KEY = "controleFrequenciaJA_htmlUnico_v1";
+var SESSION_KEY = "controleFrequenciaJA_sessao";
+var LIMITE_FREQUENCIA = 75; /* % mínimo — alunos abaixo entram em atenção */
+var LOGIN_DOMAIN = "acmrio.org.br"; /* só e-mails deste domínio nos novos cadastros */
+/* Client ID OAuth do Google (Google Cloud da ACM). O server.js troca o
+   marcador abaixo pelo valor da variável de ambiente GOOGLE_CLIENT_ID
+   (no Railway). Não edite o marcador. Sem o servidor (arquivo aberto
+   direto), o administrador pode informar o Client ID em "Usuários". */
+var GOOGLE_CLIENT_ID = "" /*__GOOGLE_CLIENT_ID__*/;
+
+/* ---- IOB: valores iniciais (editáveis na tela "Integração IOB") ---- */
+var DEFAULT_IOB_CONFIG = {
+  eventoFaltaNaoJustificada: "",   /* código do evento (3 ou 5 dígitos) */
+  eventoFaltaJustificada: "",
+  eventoAtraso: "",
+  modo: "horas",                   /* "horas" (HHHMM) ou "valor" */
+  horasPorFalta: "00400",          /* HHHMM por falta — confirme com o DP */
+  horasPorAtraso: "00100",
+  valorPorFalta: "",               /* usado só se modo = "valor" */
+  valorPorAtraso: "",
+  eventoDigitos: 3,                /* 3 ou 5 */
+  vinculoPreenchimento: "zeros",   /* zeros | espacos | nenhum */
+  separador: "",                   /* "", ";" ou "\t" — só se o layout pedir */
+  template: "{codigo}{evento}{horas}{vinculo}",
+  cabecalho: ""                    /* linha inicial opcional do TXT */
+};
+
+/* ============================ ESTADO ============================ */
+function emptyState(){
+  return { users:[], turmas:[], alunos:[], chamadas:[], justificativas:[],
+           atendimentos:[], audit:[], googleClientId:"",
+           iob: JSON.parse(JSON.stringify(DEFAULT_IOB_CONFIG)) };
+}
+var S = loadState();
+var view = "dashboard";
+var viewArg = null;          /* ex.: id do aluno no perfil */
+var callDraft = null;        /* {turmaId,date,records:{}} */
+var filters = {};            /* filtros por tela, só em memória */
+
+function loadState(){
+  try{
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return emptyState();
+    var d = JSON.parse(raw), e = emptyState();
+    for(var k in e){ if(d[k] !== undefined) e[k] = d[k]; }
+    e.iob = Object.assign({}, DEFAULT_IOB_CONFIG, d.iob || {});
+    return e;
+  }catch(err){ return emptyState(); }
+}
+function save(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); }
+  catch(err){ toast("Não foi possível salvar neste navegador (espaço cheio?). Exporte um backup."); }
+}
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function hash(s){ var h=5381; for(var i=0;i<s.length;i++){ h=((h<<5)+h+s.charCodeAt(i))|0; } return "h"+(h>>>0).toString(36); }
+function todayISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtDate(iso){ if(!iso) return "—"; var p=iso.split("-"); return p.length===3 ? p[2]+"/"+p[1]+"/"+p[0] : iso; }
+function fmtDateTime(ts){ var d=new Date(ts); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
+function roleName(r){ return {admin:"Administrador",professor:"Professor",assistente:"Assistente social"}[r]||r; }
+function statusName(s){ return {presente:"Presente",falta:"Falta",atraso:"Atraso"}[s]||s; }
+function justName(s){ return {pendente:"Pendente",aprovada:"Aprovada",reprovada:"Reprovada"}[s]||s; }
+function userById(id){ return S.users.find(function(u){return u.id===id;}); }
+function turmaById(id){ return S.turmas.find(function(t){return t.id===id;}); }
+function alunoById(id){ return S.alunos.find(function(a){return a.id===id;}); }
+function me(){ try{ var id=sessionStorage.getItem(SESSION_KEY); var u=userById(id); return (u&&u.active!==false&&isDomainEmail(u.login))?u:null; }catch(e){ return null; } }
+function can(){ var u=me(); if(!u) return false; return Array.prototype.indexOf.call(arguments,u.role)>=0; }
+/* E-mail institucional: formato válido e domínio exato (sem subdomínio). */
+function isDomainEmail(v){
+  v=String(v||"").trim().toLowerCase();
+  return /^[a-z0-9._%+-]+@acmrio\.org\.br$/.test(v);
+}
+function domainEmailError(){
+  return "Use um e-mail institucional válido, terminado em @"+LOGIN_DOMAIN+" (ex.: nome.sobrenome@"+LOGIN_DOMAIN+").";
+}
+function audit(action,detail){
+  var u=me();
+  S.audit.unshift({id:uid(),at:Date.now(),user:u?u.name+" ("+roleName(u.role)+")":"—",action:action,detail:detail||""});
+  if(S.audit.length>2000) S.audit.length=2000;
+}
+function toast(msg){
+  var t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t);
+  setTimeout(function(){ t.remove(); },3400);
+}
+function download(name,content,type){
+  var blob=new Blob([content],{type:type||"text/plain;charset=utf-8"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},400);
+}
+function csvCell(v){ v=String(v==null?"":v); return /[";\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
+function toCSV(rows){ return "\ufeff"+rows.map(function(r){return r.map(csvCell).join(";");}).join("\r\n"); }
+
+/* ============================ CÁLCULOS ============================ */
+function justificativaDe(alunoId,chamadaId,date){
+  return S.justificativas.find(function(j){ return j.alunoId===alunoId && (j.chamadaId===chamadaId || (!j.chamadaId && j.date===date)); });
+}
+/* Achata as chamadas em registros individuais, já com a situação da justificativa. */
+function flatRecords(){
+  var out=[];
+  S.chamadas.forEach(function(c){
+    Object.keys(c.records||{}).forEach(function(alunoId){
+      var a=alunoById(alunoId), t=turmaById(c.turmaId), j=justificativaDe(alunoId,c.id,c.date);
+      out.push({ chamadaId:c.id, date:c.date, turmaId:c.turmaId, turma:t?t.name:"(turma removida)",
+        discipline:c.discipline||(t?t.discipline:""), teacherId:c.teacherId,
+        teacher:(userById(c.teacherId)||{}).name||"—", alunoId:alunoId,
+        aluno:a?a.name:"(aluno removido)", cpf:a?a.cpf:"", matricula:a?a.matricula:"",
+        status:c.records[alunoId], justStatus:j?j.status:null, justId:j?j.id:null });
+    });
+  });
+  return out.sort(function(x,y){ return x.date<y.date?1:-1; });
+}
+function scopedTurmas(){
+  var u=me(); if(!u) return [];
+  if(u.role==="professor") return S.turmas.filter(function(t){return t.teacherId===u.id;});
+  return S.turmas.slice();
+}
+function scopedRecords(){
+  var u=me(), recs=flatRecords();
+  if(u && u.role==="professor") recs=recs.filter(function(r){return r.teacherId===u.id;});
+  return recs;
+}
+function alunoStats(alunoId){
+  var recs=flatRecords().filter(function(r){return r.alunoId===alunoId;});
+  var p=recs.filter(function(r){return r.status==="presente";}).length;
+  var f=recs.filter(function(r){return r.status==="falta";}).length;
+  var at=recs.filter(function(r){return r.status==="atraso";}).length;
+  var fj=recs.filter(function(r){return r.status==="falta"&&r.justStatus==="aprovada";}).length;
+  var total=recs.length;
+  var freq= total? Math.round(((p+at)/total)*100) : null;
+  return {total:total,presentes:p,faltas:f,atrasos:at,faltasJustificadas:fj,
+          faltasNaoJustificadas:f-fj,frequencia:freq,records:recs};
+}
+
+/* ============================ INTEGRAÇÃO IOB ============================
+   IOB Folha de Pagamento — importação de horas/valores (ajuda oficial IOB,
+   artigo 14924): Módulos > Pagamento mensal > Importação >
+   Importação de horas/valores. O TXT leva, por lançamento:
+   Código do Funcionário (até 5 dígitos) · Evento (3 ou 5 dígitos) ·
+   Horas em HHHMM (ex.: 00230 = 2h30) OU Valor (até 10 dígitos) ·
+   Vínculo (até 20 dígitos).
+   As posições exatas do layout não são públicas, por isso a geração abaixo é
+   configurável (tela "Integração IOB"): códigos de evento, horas por
+   falta/atraso, larguras/preenchimento e o modelo da linha (template).
+   Confirme códigos e layout com o DP/IOB antes do uso real.               */
+function hhhmmToMinutes(v){
+  v=String(v||"").replace(/\D/g,"");
+  if(!/^\d{5}$/.test(v)) return null;
+  var h=parseInt(v.slice(0,3),10), m=parseInt(v.slice(3),10);
+  return m>59 ? null : h*60+m;
+}
+function minutesToHHHMM(min){
+  var h=Math.floor(min/60), m=min%60;
+  return String(h).padStart(3,"0")+String(m).padStart(2,"0");
+}
+/* Agrupa faltas/atrasos do período por aluno + evento, somando as horas. */
+function buildIobRecords(opts){
+  var cfg=S.iob, groups={}, order=[];
+  flatRecords().forEach(function(r){
+    if(r.status==="presente") return;
+    if(opts.start && r.date<opts.start) return;
+    if(opts.end && r.date>opts.end) return;
+    if(opts.turmaId && r.turmaId!==opts.turmaId) return;
+    var tipo, evento, minutos;
+    if(r.status==="atraso"){
+      if(!opts.incluirAtrasos) return;
+      tipo="Atraso"; evento=cfg.eventoAtraso; minutos=hhhmmToMinutes(cfg.horasPorAtraso);
+    }else if(r.justStatus==="aprovada"){
+      if(!opts.incluirJustificadas) return;
+      tipo="Falta justificada"; evento=cfg.eventoFaltaJustificada; minutos=hhhmmToMinutes(cfg.horasPorFalta);
+    }else{
+      if(!opts.incluirNaoJustificadas) return;
+      tipo="Falta não justificada"; evento=cfg.eventoFaltaNaoJustificada; minutos=hhhmmToMinutes(cfg.horasPorFalta);
+    }
+    var a=alunoById(r.alunoId)||{};
+    var key=r.alunoId+"|"+tipo;
+    if(!groups[key]){
+      groups[key]={ alunoId:r.alunoId, aluno:r.aluno, cpf:r.cpf, matricula:r.matricula,
+        turma:r.turma, tipo:tipo, evento:String(evento||"").trim(),
+        codigo:String(a.iobCodigo||"").trim(), vinculo:String(a.iobVinculo||"").trim(),
+        qtd:0, minutos:0, datas:[] };
+      order.push(key);
+    }
+    groups[key].qtd++; groups[key].minutos+=(minutos||0); groups[key].datas.push(r.date);
+  });
+  return order.map(function(k){return groups[k];})
+    .sort(function(x,y){ return x.aluno.localeCompare(y.aluno)||x.tipo.localeCompare(y.tipo); });
+}
+function validateIobRecords(records){
+  var cfg=S.iob, errs=[], warns=[];
+  [["Falta não justificada",cfg.eventoFaltaNaoJustificada],
+   ["Falta justificada",cfg.eventoFaltaJustificada],
+   ["Atraso",cfg.eventoAtraso]].forEach(function(p){
+    var used=records.some(function(r){return r.tipo===p[0];});
+    if(used && !/^\d{3}$|^\d{5}$/.test(String(p[1]||"").trim()))
+      errs.push("Informe o código do evento de “"+p[0]+"” (3 ou 5 dígitos) — peça ao DP.");
+  });
+  if(cfg.modo==="horas"){
+    if(hhhmmToMinutes(cfg.horasPorFalta)===null) errs.push("“Horas por falta” precisa estar em HHHMM (ex.: 00400 = 4h).");
+    if(hhhmmToMinutes(cfg.horasPorAtraso)===null) errs.push("“Horas por atraso” precisa estar em HHHMM (ex.: 00100 = 1h).");
+  }else{
+    if(!/^\d{1,10}$/.test(String(cfg.valorPorFalta||"").trim())) errs.push("“Valor por falta” precisa ter até 10 dígitos (só números).");
+    if(!/^\d{1,10}$/.test(String(cfg.valorPorAtraso||"").trim())) errs.push("“Valor por atraso” precisa ter até 10 dígitos (só números).");
+  }
+  records.forEach(function(r){
+    if(!/^\d{1,5}$/.test(r.codigo)) errs.push(r.aluno+": código do funcionário IOB ausente ou com mais de 5 dígitos (cadastro do aluno).");
+    if(r.vinculo && !/^\d{1,20}$/.test(r.vinculo)) errs.push(r.aluno+": vínculo com mais de 20 dígitos ou com letras.");
+    if(!r.vinculo) warns.push(r.aluno+": sem vínculo IOB cadastrado — confira se a importação exige.");
+    if(r.minutos>599*60+59) errs.push(r.aluno+": horas somadas passam do formato HHHMM.");
+  });
+  if(!records.length) warns.push("Nenhuma falta/atraso no período e filtros escolhidos.");
+  return {errors:errs,warnings:warns};
+}
+function iobFields(r){
+  var cfg=S.iob;
+  var valor = r.tipo==="Atraso" ? String(cfg.valorPorAtraso||"") : String(cfg.valorPorFalta||"");
+  var vinculo=r.vinculo;
+  if(cfg.vinculoPreenchimento==="zeros" && vinculo) vinculo=vinculo.padStart(20,"0");
+  if(cfg.vinculoPreenchimento==="espacos") vinculo=vinculo.padEnd(20," ");
+  return {
+    codigo: r.codigo.padStart(5,"0"),
+    evento: r.evento.padStart(Number(cfg.eventoDigitos)===5?5:3,"0"),
+    horas: minutesToHHHMM(r.minutos),
+    valor: valor.replace(/\D/g,"").padStart(10,"0"),
+    vinculo: vinculo,
+    cpf: String(r.cpf||"").replace(/\D/g,""),
+    matricula: r.matricula||"", nome: r.aluno, turma: r.turma,
+    tipo: r.tipo, qtd: String(r.qtd)
+  };
+}
+function renderIobLine(r){
+  var cfg=S.iob, f=iobFields(r), sep=cfg.separador==="tab"?"\t":(cfg.separador||"");
+  var line=String(cfg.template||"{codigo}{evento}{horas}{vinculo}")
+    .replace(/\{(\w+)\}/g,function(m,k){ return f[k]!==undefined?f[k]:m; });
+  return sep ? line.split("|").join(sep) : line;
+}
+function buildIobTxt(records){
+  var lines=[];
+  if(S.iob.cabecalho) lines.push(S.iob.cabecalho);
+  records.forEach(function(r){ lines.push(renderIobLine(r)); });
+  return lines.join("\r\n")+(lines.length?"\r\n":"");
+}
+
+/* ============================ AUTENTICAÇÃO ============================ */
+function renderAuth(error){
+  var first=S.users.length===0, g=googleReady();
+  var pwForm=(first
+    ? '<div class="alert info">Primeiro acesso: crie a conta de <b>administrador</b> com seu '
+      +'e-mail institucional <b>@'+LOGIN_DOMAIN+'</b>. '
+      +'Depois cadastre turmas, alunos, professores e a assistente social. O sistema começa vazio.</div>'
+      +'<form novalidate onsubmit="return createAdmin(event)">'
+      +'<label class="f" for="a-name">Seu nome</label><input id="a-name" type="text" required autocomplete="name">'
+      +'<label class="f" for="a-login">E-mail institucional</label>'
+      +'<input id="a-login" type="email" required autocomplete="username" inputmode="email" '
+      +'placeholder="nome.sobrenome@'+LOGIN_DOMAIN+'" aria-describedby="a-login-hint">'
+      +'<p class="muted small" id="a-login-hint">Somente e-mails @'+LOGIN_DOMAIN+'.</p>'
+      +'<label class="f" for="a-pass">Senha</label><input id="a-pass" type="password" required minlength="4" autocomplete="new-password">'
+      +'<label class="f" for="a-pass2">Repita a senha</label><input id="a-pass2" type="password" required autocomplete="new-password">'
+      +'<p style="margin-top:1rem"><button class="btn primary" style="width:100%">Criar administrador e entrar</button></p></form>'
+    : '<form novalidate onsubmit="return doLogin(event)">'
+      +'<label class="f" for="l-login">E-mail institucional</label>'
+      +'<input id="l-login" type="email" required autocomplete="username" inputmode="email" '
+      +'placeholder="nome.sobrenome@'+LOGIN_DOMAIN+'" aria-describedby="l-login-hint">'
+      +'<p class="muted small" id="l-login-hint">Entre com seu e-mail @'+LOGIN_DOMAIN+'.</p>'
+      +'<label class="f" for="l-pass">Senha</label><input id="l-pass" type="password" required autocomplete="current-password">'
+      +'<p style="margin-top:1rem"><button class="btn primary" style="width:100%">Entrar</button></p></form>');
+  var orLine='<div style="display:flex;align-items:center;gap:.7rem;margin:1.1rem 0 .8rem" aria-hidden="true">'
+    +'<span style="flex:1;border-top:1px solid var(--line)"></span>'
+    +'<span class="muted small">ou</span>'
+    +'<span style="flex:1;border-top:1px solid var(--line)"></span></div>';
+  document.getElementById("root").innerHTML=
+  '<div class="auth-wrap"><div class="auth">'
+  +'<div class="mark" aria-hidden="true">✓</div>'
+  +'<h1>Controle de Frequência</h1><p class="muted">Jovens Aprendizes</p>'
+  +(error?'<div class="alert err" role="alert">'+esc(error)+'</div>':"")
+  /* Com o Google funcionando, ele é a entrada principal; e-mail e senha
+     ficam recolhidos como alternativa. Sem Google, o formulário aparece. */
+  +googleLoginHtml(first)
+  +(g
+    ? '<details style="margin-top:1rem"><summary class="muted small" style="cursor:pointer">'
+      +(first?'Criar administrador com e-mail e senha':'Entrar com e-mail e senha')+'</summary>'+pwForm+'</details>'
+    : orLine+pwForm)
+  +'<p class="note">Versão em HTML único: os dados ficam salvos apenas neste navegador '
+  +'e o login é só uma trava de tela — não é o login corporativo (SSO) e a senha é a cadastrada aqui, '
+  +'não a senha do seu e-mail. Faça backup em JSON com frequência.</p>'
+  +'</div></div>';
+  setupGoogleButton();
+}
+/* ---- Entrar com Google (@acmrio.org.br) — Google Identity Services ---- */
+/* A variável do servidor (Railway) tem prioridade sobre o valor salvo em "Usuários". */
+function googleClientFromServer(){ return !!String(GOOGLE_CLIENT_ID||"").trim(); }
+function googleClientId(){ return String(GOOGLE_CLIENT_ID||S.googleClientId||"").trim(); }
+/* O Google só funciona com Client ID e página hospedada (não em file://). */
+function googleReady(){ return !!googleClientId() && location.protocol!=="file:"; }
+function googleLoginHtml(first){
+  if(googleReady())
+    return '<div id="g-btn" style="display:flex;justify-content:center;min-height:44px;margin-top:1rem">'
+      +'<span class="muted small">Carregando botão do Google…</span></div>'
+      +'<p class="muted small" id="g-hint" style="text-align:center">'
+      +(first
+        ? 'Primeiro acesso: a primeira conta @'+LOGIN_DOMAIN+' que entrar vira <b>administrador</b>.'
+        : 'Use sua conta Google institucional @'+LOGIN_DOMAIN+'.')
+      +'</p>';
+  var btn='<button type="button" class="btn" style="width:100%;margin-top:1rem" disabled aria-disabled="true">'
+    +'<span aria-hidden="true" style="font-weight:800">G</span> Entrar com Google (@'+LOGIN_DOMAIN+')</button>';
+  if(!googleClientId())
+    return btn+'<p class="muted small">Login com Google ainda não configurado: falta o Client ID do Google '
+      +'(variável <code class="k">GOOGLE_CLIENT_ID</code> no servidor, ou em <b>Usuários</b>). '
+      +'Por enquanto, entre com e-mail e senha abaixo.</p>';
+  return btn+'<p class="muted small">Abrindo este arquivo local, o Google não autoriza a origem, '
+    +'então o botão fica desativado. Hospede a página (https) numa origem autorizada no Google Cloud '
+    +'da ACM para ativar. Por enquanto, entre com e-mail e senha abaixo.</p>';
+}
+var googleScriptState="idle"; /* idle | loading | ready | failed */
+var googleInitializedFor="";
+function setupGoogleButton(){
+  var el=document.getElementById("g-btn");
+  if(!el || !googleClientId() || location.protocol==="file:") return;
+  if(window.google && google.accounts && google.accounts.id){ initGoogleButton(el); return; }
+  if(googleScriptState==="failed"){ googleButtonFailed(); return; }
+  if(googleScriptState==="loading") return;
+  googleScriptState="loading";
+  var sc=document.createElement("script");
+  sc.src="https://accounts.google.com/gsi/client";
+  sc.async=true; sc.defer=true;
+  sc.onload=function(){ googleScriptState="ready"; setupGoogleButton(); };
+  sc.onerror=function(){ googleScriptState="failed"; googleButtonFailed(); };
+  document.head.appendChild(sc);
+}
+function googleButtonFailed(){
+  var el=document.getElementById("g-btn");
+  if(el) el.innerHTML='<span class="muted small">Não foi possível carregar o Google agora. '
+    +'Entre com e-mail e senha acima.</span>';
+}
+function initGoogleButton(el){
+  try{
+    if(googleInitializedFor!==googleClientId()){
+      google.accounts.id.initialize({
+        client_id: googleClientId(),
+        callback: handleGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        hd: LOGIN_DOMAIN,
+        context: "signin",
+        ux_mode: "popup"
+      });
+      googleInitializedFor=googleClientId();
+    }
+    el.innerHTML="";
+    google.accounts.id.renderButton(el,{
+      theme:"outline", size:"large", text:"signin_with", shape:"rectangular",
+      logo_alignment:"left", locale:"pt-BR",
+      width: Math.min(368, el.offsetWidth||368)
+    });
+  }catch(e){ googleButtonFailed(); }
+}
+function decodeJwtPayload(jwt){
+  var part=String(jwt||"").split(".")[1];
+  if(!part) throw new Error("token");
+  part=part.replace(/-/g,"+").replace(/_/g,"/");
+  while(part.length%4) part+="=";
+  var json=decodeURIComponent(atob(part).split("").map(function(c){
+    return "%"+("00"+c.charCodeAt(0).toString(16)).slice(-2);
+  }).join(""));
+  return JSON.parse(json);
+}
+function handleGoogleCredential(response){
+  var claims;
+  try{ claims=decodeJwtPayload(response && response.credential); }
+  catch(e){ renderAuth("Não foi possível confirmar o login com o Google. Tente de novo ou entre com e-mail e senha."); return; }
+  var email=String(claims.email||"").trim().toLowerCase();
+  var issOk=claims.iss==="accounts.google.com" || claims.iss==="https://accounts.google.com";
+  var audOk=claims.aud===googleClientId();
+  var expOk=Number(claims.exp||0)*1000>Date.now();
+  var verified=claims.email_verified===true || claims.email_verified==="true";
+  if(!issOk || !audOk || !expOk || !verified){
+    renderAuth("O Google não confirmou este login. Tente de novo ou entre com e-mail e senha.");
+    return;
+  }
+  /* hd = domínio do Google Workspace: exige conta da própria ACM, não uma
+     conta Google pessoal criada com um e-mail @acmrio.org.br. */
+  if(!isDomainEmail(email) || String(claims.hd||"").toLowerCase()!==LOGIN_DOMAIN){
+    renderAuth("Este sistema é só para contas Google @"+LOGIN_DOMAIN+". Entre com sua conta institucional da ACM Rio.");
+    return;
+  }
+  /* Primeiro acesso (nenhum usuário): a primeira conta da ACM vira administrador. */
+  if(S.users.length===0){
+    var nu={id:uid(),name:String(claims.name||email.split("@")[0]),login:email,pass:"",role:"admin",active:true};
+    S.users.push(nu);
+    sessionStorage.setItem(SESSION_KEY,nu.id);
+    audit("Primeiro acesso","Administrador criado pelo Google: "+nu.name+" ("+email+")"); save();
+    view="dashboard"; render();
+    toast("Administrador criado. Comece cadastrando usuários, turmas e alunos.");
+    return;
+  }
+  var u=S.users.find(function(x){
+    return String(x.login||"").toLowerCase()===email && x.active!==false;
+  });
+  if(!u){
+    renderAuth("Seu e-mail "+email+" é do domínio @"+LOGIN_DOMAIN+", mas ainda não está cadastrado "
+      +"(ou está inativo) neste sistema. Peça ao administrador para cadastrar seu usuário — não há autocadastro.");
+    return;
+  }
+  sessionStorage.setItem(SESSION_KEY,u.id);
+  audit("Login com Google",u.name+" ("+email+") entrou no sistema"); save();
+  view="dashboard"; render();
+  toast("Bem-vindo(a), "+u.name.split(" ")[0]+"!");
+}
+function createAdmin(ev){
+  ev.preventDefault();
+  var name=val("a-name"), login=val("a-login").toLowerCase(), p1=val("a-pass"), p2=val("a-pass2");
+  if(!name){ renderAuth("Informe seu nome."); return false; }
+  if(!isDomainEmail(login)){ renderAuth(domainEmailError()); return false; }
+  if(p1.length<4){ renderAuth("A senha precisa ter pelo menos 4 caracteres."); return false; }
+  if(p1!==p2){ renderAuth("As senhas não conferem."); return false; }
+  var u={id:uid(),name:name,login:login,pass:hash(p1),role:"admin",active:true};
+  S.users.push(u);
+  sessionStorage.setItem(SESSION_KEY,u.id);
+  audit("Primeiro acesso","Conta de administrador criada: "+name);
+  save(); view="dashboard"; render();
+  toast("Administrador criado. Comece cadastrando usuários, turmas e alunos.");
+  return false;
+}
+function doLogin(ev){
+  ev.preventDefault();
+  var login=val("l-login").toLowerCase(), pass=hash(val("l-pass"));
+  /* Login só pelo domínio @acmrio.org.br. Digitar só o nome antes do @
+     completa o domínio. Uma conta antiga (login fora do domínio) só passa
+     daqui para a tela que obriga trocar o login pelo e-mail institucional. */
+  if(login && login.indexOf("@")<0) login=login+"@"+LOGIN_DOMAIN;
+  var u=S.users.find(function(x){
+    return String(x.login||"").toLowerCase()===login && x.pass===pass && x.active!==false;
+  });
+  if(!u){
+    var legacy=S.users.find(function(x){
+      return !isDomainEmail(x.login) && String(x.login||"").toLowerCase()===val("l-login").toLowerCase()
+        && x.pass===pass && x.active!==false;
+    });
+    if(legacy){ renderMigrate(legacy.id); return false; }
+    if(!isDomainEmail(login))
+      renderAuth("Este sistema é só para e-mails @"+LOGIN_DOMAIN+". "+domainEmailError());
+    else
+      renderAuth("E-mail ou senha incorretos (ou usuário inativo). Entre com seu e-mail @"+LOGIN_DOMAIN+".");
+    return false;
+  }
+  if(!isDomainEmail(u.login)){ renderMigrate(u.id); return false; }
+  sessionStorage.setItem(SESSION_KEY,u.id);
+  audit("Login",u.name+" ("+u.login+") entrou no sistema"); save();
+  view="dashboard"; render();
+  return false;
+}
+/* Conta antiga (login fora do domínio): para entrar, a pessoa troca o
+   login pelo próprio e-mail @acmrio.org.br. Ninguém fica trancado para fora. */
+var migratingUserId=null;
+function renderMigrate(id,error){
+  var u=userById(id); if(!u){ renderAuth(); return; }
+  migratingUserId=id;
+  document.getElementById("root").innerHTML=
+  '<div class="auth-wrap"><div class="auth">'
+  +'<div class="mark" aria-hidden="true">✓</div>'
+  +'<h1>Atualize seu login</h1><p class="muted">Olá, '+esc(u.name)+'.</p>'
+  +(error?'<div class="alert err" role="alert">'+esc(error)+'</div>':"")
+  +'<div class="alert info">O acesso agora é só com e-mail institucional <b>@'+LOGIN_DOMAIN+'</b>. '
+  +'Seu login atual (<b>'+esc(u.login)+'</b>) está fora do domínio. Informe seu e-mail @'+LOGIN_DOMAIN
+  +' para continuar — sua senha não muda.</div>'
+  +'<form novalidate onsubmit="return doMigrate(event)">'
+  +'<label class="f" for="m-login">E-mail institucional</label>'
+  +'<input id="m-login" type="email" required autocomplete="username" inputmode="email" '
+  +'placeholder="nome.sobrenome@'+LOGIN_DOMAIN+'">'
+  +'<p style="margin-top:1rem"><button class="btn primary" style="width:100%">Salvar e entrar</button></p>'
+  +'<p><button type="button" class="btn" style="width:100%" onclick="migratingUserId=null;renderAuth()">Cancelar</button></p>'
+  +'</form></div></div>';
+}
+function doMigrate(ev){
+  ev.preventDefault();
+  var u=userById(migratingUserId); if(!u){ renderAuth(); return false; }
+  var login=val("m-login").toLowerCase();
+  if(login && login.indexOf("@")<0) login=login+"@"+LOGIN_DOMAIN;
+  if(!isDomainEmail(login)){ renderMigrate(u.id,domainEmailError()); return false; }
+  var dup=S.users.find(function(x){return x.id!==u.id && String(x.login||"").toLowerCase()===login;});
+  if(dup){ renderMigrate(u.id,"Esse e-mail já está cadastrado para outro usuário. Fale com o administrador."); return false; }
+  var old=u.login; u.login=login; migratingUserId=null;
+  sessionStorage.setItem(SESSION_KEY,u.id);
+  audit("Login atualizado",u.name+": "+old+" → "+login);
+  audit("Login",u.name+" ("+u.login+") entrou no sistema"); save();
+  view="dashboard"; render(); toast("Login atualizado para "+login+".");
+  return false;
+}
+function logout(){ sessionStorage.removeItem(SESSION_KEY); callDraft=null; renderAuth(); }
+function val(id){ var e=document.getElementById(id); return e?e.value.trim():""; }
+
+/* ============================ ESTRUTURA / NAVEGAÇÃO ============================ */
+var NAV=[
+  {id:"dashboard",label:"Dashboard",icon:"▦",roles:["admin","professor","assistente"]},
+  {id:"chamada",label:"Chamada",icon:"✓",roles:["admin","professor"]},
+  {id:"assistente",label:"Faltas e justificativas",icon:"✎",roles:["admin","assistente"]},
+  {id:"alunos",label:"Jovens Aprendizes",icon:"◉",roles:["admin","professor","assistente"]},
+  {id:"turmas",label:"Turmas",icon:"▤",roles:["admin","professor","assistente"]},
+  {id:"usuarios",label:"Usuários",icon:"⚿",roles:["admin"]},
+  {id:"relatorios",label:"Relatórios",icon:"≣",roles:["admin","professor","assistente"]},
+  {id:"iob",label:"Integração IOB",icon:"⇪",roles:["admin","assistente"]},
+  {id:"auditoria",label:"Auditoria",icon:"◷",roles:["admin"]}
+];
+function go(v,arg){ view=v; viewArg=arg||null; render(); window.scrollTo(0,0); }
+function render(){
+  var u=me();
+  if(!u){ renderAuth(); return; }
+  var nav=NAV.filter(function(n){return n.roles.indexOf(u.role)>=0;});
+  if(!nav.some(function(n){return n.id===view;}) && view!=="perfil") view="dashboard";
+  var pend=S.justificativas.filter(function(j){return j.status==="pendente";}).length;
+  document.getElementById("root").innerHTML=
+  '<div class="layout"><aside class="side">'
+  +'<div class="brand">Controle de Frequência<span>Jovens Aprendizes · HTML único</span></div>'
+  +'<nav class="nav" aria-label="Menu principal">'
+  +nav.map(function(n){
+      var extra=(n.id==="assistente"&&pend)?' <span class="badge b-amber">'+pend+'</span>':"";
+      return '<button class="'+(view===n.id?"on":"")+'" onclick="go(\''+n.id+'\')"><span aria-hidden="true">'+n.icon+'</span>'+n.label+extra+'</button>';
+    }).join("")
+  +'</nav>'
+  +'<div class="who"><div><b>'+esc(u.name)+'</b><br><span>'+roleName(u.role)+'</span>'
+  +'<br><span class="small" style="word-break:break-all">'+esc(u.login)+'</span></div>'
+  +'<div class="row" style="margin-top:.5rem"><button class="btn sm" onclick="downloadHtml()">Baixar este HTML</button>'
+  +'<button class="btn sm" onclick="logout()">Sair</button></div></div>'
+  +'</aside><main class="main" id="main"></main></div>';
+  var main=document.getElementById("main");
+  var views={dashboard:vDashboard,chamada:vChamada,assistente:vAssistente,alunos:vAlunos,
+             turmas:vTurmas,usuarios:vUsuarios,relatorios:vRelatorios,iob:vIob,
+             auditoria:vAuditoria,perfil:vPerfil};
+  main.innerHTML=(views[view]||vDashboard)();
+  if(view==="iob") refreshIobPreview();
+}
+function downloadHtml(){
+  download("controle-de-frequencia-jovens-aprendizes.html",
+    "<!doctype html>\n"+document.documentElement.outerHTML,"text/html;charset=utf-8");
+  toast("HTML baixado. Os dados não vão dentro dele — exporte também o backup em JSON.");
+}
+function statCard(n,t,cls){ return '<div class="stat"><div class="n" '+(cls?'style="color:var(--'+cls+')"':"")+'>'+n+'</div><div class="t">'+t+'</div></div>'; }
+function freqBadge(f){
+  if(f===null) return '<span class="badge b-gray">sem registros</span>';
+  return '<span class="badge '+(f>=LIMITE_FREQUENCIA?"b-green":"b-red")+'">'+f+'%</span>';
+}
+function statusBadge(s){
+  return '<span class="badge '+(s==="presente"?"b-green":s==="falta"?"b-red":"b-amber")+'">'+statusName(s)+'</span>';
+}
+function justBadge(s){
+  if(!s) return '<span class="badge b-gray">sem justificativa</span>';
+  return '<span class="badge '+(s==="aprovada"?"b-green":s==="reprovada"?"b-red":"b-amber")+'">'+justName(s)+'</span>';
+}
+
+/* ============================ DASHBOARD ============================ */
+function vDashboard(){
+  var u=me(), recs=scopedRecords();
+  var ativos=S.alunos.filter(function(a){return a.status!=="inativo";}).length;
+  var pres=recs.filter(function(r){return r.status==="presente";}).length;
+  var falt=recs.filter(function(r){return r.status==="falta";}).length;
+  var atr=recs.filter(function(r){return r.status==="atraso";}).length;
+  var freq=recs.length?Math.round(((pres+atr)/recs.length)*100):null;
+  var pend=S.justificativas.filter(function(j){return j.status==="pendente";}).length;
+  var porAluno={};
+  recs.forEach(function(r){ if(r.status==="falta"){ porAluno[r.alunoId]=(porAluno[r.alunoId]||0)+1; } });
+  var top=Object.keys(porAluno).map(function(id){return {id:id,n:porAluno[id],nome:(alunoById(id)||{}).name||"—"};})
+    .sort(function(a,b){return b.n-a.n;}).slice(0,8);
+  var maxTop=top.length?top[0].n:1;
+  var atencao=S.alunos.filter(function(a){return a.status!=="inativo";})
+    .map(function(a){return {a:a,st:alunoStats(a.id)};})
+    .filter(function(x){return x.st.frequencia!==null && x.st.frequencia<LIMITE_FREQUENCIA;})
+    .sort(function(x,y){return x.st.frequencia-y.st.frequencia;});
+  var donut="";
+  if(recs.length){
+    var total=recs.length, p1=pres/total*100, p2=(pres+atr)/total*100;
+    donut='<div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">'
+      +'<svg width="132" height="132" viewBox="0 0 42 42" role="img" aria-label="Gráfico de frequência">'
+      +'<circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--red-bg)" stroke-width="6"></circle>'
+      +'<circle cx="21" cy="21" r="15.9" fill="none" stroke="#d98a00" stroke-width="6" stroke-dasharray="'+p2+' '+(100-p2)+'" stroke-dashoffset="25"></circle>'
+      +'<circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--green)" stroke-width="6" stroke-dasharray="'+p1+' '+(100-p1)+'" stroke-dashoffset="25"></circle>'
+      +'<text x="21" y="20" text-anchor="middle" font-size="7" font-weight="800" fill="var(--ink)">'+freq+'%</text>'
+      +'<text x="21" y="25.5" text-anchor="middle" font-size="3.4" fill="var(--muted)">frequência</text></svg>'
+      +'<div><p><span class="badge b-green">Presenças</span> '+pres+'</p>'
+      +'<p><span class="badge b-amber">Atrasos</span> '+atr+'</p>'
+      +'<p><span class="badge b-red">Faltas</span> '+falt+'</p></div></div>';
+  }
+  var setup="";
+  if(u.role==="admin" && (!S.turmas.length || !S.alunos.length)){
+    setup='<div class="alert info"><b>Para começar:</b> '
+      +(!S.users.some(function(x){return x.role==="professor";})?'cadastre os professores em <b>Usuários</b>; ':"")
+      +(!S.turmas.length?'crie as <b>Turmas</b> vinculadas a cada professor; ':"")
+      +(!S.alunos.length?'cadastre os <b>Jovens Aprendizes</b> em cada turma.':"")
+      +'</div>';
+  }
+  return '<h1>Olá, '+esc(u.name.split(" ")[0])+'</h1>'
+    +'<p class="muted">'+roleName(u.role)+' · '+new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+'</p>'
+    +setup
+    +'<div class="grid g4" style="margin:1rem 0">'
+    +statCard(ativos,"Jovens Aprendizes ativos")
+    +statCard(pres,"Presenças registradas","green")
+    +statCard(falt,"Faltas registradas","red")
+    +statCard(freq===null?"—":freq+"%","Frequência geral")
+    +'</div>'
+    +'<div class="grid g2">'
+    +'<section class="card"><h2>Frequência</h2>'+(donut||'<div class="empty">Nenhuma chamada registrada ainda.</div>')+'</section>'
+    +'<section class="card"><h2>Alunos com mais faltas</h2>'
+    +(top.length? top.map(function(t){
+        return '<p class="row between" style="margin:.45rem 0"><a href="#" onclick="go(\'perfil\',\''+t.id+'\');return false">'+esc(t.nome)+'</a><b>'+t.n+' falta(s)</b></p>'
+          +'<div class="bar"><i style="width:'+Math.round(t.n/maxTop*100)+'%"></i></div>';
+      }).join("") : '<div class="empty">Nenhuma falta registrada.</div>')
+    +'</section></div>'
+    +'<div class="grid g2">'
+    +'<section class="card"><h2>Justificativas pendentes</h2>'
+    +'<p class="stat" style="box-shadow:none;border:none;padding:0"><span class="n">'+pend+'</span></p>'
+    +(can("admin","assistente")?'<button class="btn primary" onclick="go(\'assistente\')">Analisar justificativas</button>'
+                               :'<p class="muted small">A análise é feita pela assistente social.</p>')
+    +'</section>'
+    +'<section class="card"><h2>Atenção: frequência abaixo de '+LIMITE_FREQUENCIA+'%</h2>'
+    +(atencao.length? atencao.slice(0,8).map(function(x){
+        return '<p class="row between"><a href="#" onclick="go(\'perfil\',\''+x.a.id+'\');return false">'+esc(x.a.name)+'</a>'+freqBadge(x.st.frequencia)+'</p>';
+      }).join("") : '<p class="muted">Nenhum aluno abaixo do limite.</p>')
+    +'</section></div>';
+}
+
+/* ============================ CHAMADA (PROFESSOR) ============================ */
+function vChamada(){
+  var turmas=scopedTurmas();
+  if(!turmas.length)
+    return '<h1>Chamada</h1><div class="empty">'
+      +(can("admin")?'Nenhuma turma cadastrada. Crie as turmas na aba <b>Turmas</b>.'
+                    :'Nenhuma turma vinculada ao seu usuário. Peça ao administrador para vincular suas turmas.')
+      +'</div>';
+  if(!callDraft || !turmas.some(function(t){return t.id===callDraft.turmaId;}))
+    callDraft={turmaId:turmas[0].id,date:todayISO(),records:null};
+  var turma=turmaById(callDraft.turmaId);
+  var alunos=S.alunos.filter(function(a){return a.turmaId===turma.id && a.status!=="inativo";})
+    .sort(function(a,b){return a.name.localeCompare(b.name);});
+  var existing=S.chamadas.find(function(c){return c.turmaId===turma.id && c.date===callDraft.date;});
+  if(!callDraft.records){
+    callDraft.records={};
+    alunos.forEach(function(a){ callDraft.records[a.id]=(existing&&existing.records[a.id])||"presente"; });
+  }
+  var counts={presente:0,falta:0,atraso:0};
+  alunos.forEach(function(a){ counts[callDraft.records[a.id]||"presente"]++; });
+  var hist=S.chamadas.filter(function(c){return c.turmaId===turma.id;})
+    .sort(function(a,b){return a.date<b.date?1:-1;}).slice(0,10);
+  return '<h1>Chamada</h1><p class="muted">Marque presença, falta ou atraso e salve. '
+    +'As faltas aparecem automaticamente no painel da assistente social.</p>'
+    +'<section class="card"><div class="grid g3">'
+    +'<div><label class="f" for="c-turma">Turma</label><select id="c-turma" onchange="callChange()">'
+    +turmas.map(function(t){return '<option value="'+t.id+'"'+(t.id===turma.id?" selected":"")+'>'+esc(t.name)+(t.discipline?" · "+esc(t.discipline):"")+'</option>';}).join("")
+    +'</select></div>'
+    +'<div><label class="f" for="c-date">Data da aula</label><input id="c-date" type="date" value="'+callDraft.date+'" onchange="callChange()"></div>'
+    +'<div><label class="f">Resumo</label><p style="margin:.4rem 0"><span class="badge b-green">'+counts.presente+' presentes</span> '
+    +'<span class="badge b-red">'+counts.falta+' faltas</span> <span class="badge b-amber">'+counts.atraso+' atrasos</span></p></div>'
+    +'</div>'
+    +(existing?'<div class="alert warn">Já existe chamada desta turma em '+fmtDate(callDraft.date)
+        +' (registrada por '+esc((userById(existing.teacherId)||{}).name||"—")+' em '+fmtDateTime(existing.createdAt)
+        +'). Salvar vai <b>editar</b> essa chamada; a alteração fica na auditoria.</div>':"")
+    +(alunos.length? alunos.map(function(a){
+        var st=callDraft.records[a.id]||"presente";
+        function seg(v,label,cls){ return '<button type="button" class="'+(st===v?cls:"")+'" aria-pressed="'+(st===v)+'" onclick="callMark(\''+a.id+'\',\''+v+'\')">'+label+'</button>'; }
+        return '<div class="callrow"><div><b>'+esc(a.name)+'</b>'
+          +(a.matricula?' <span class="muted small">mat. '+esc(a.matricula)+'</span>':"")
+          +'<br><span class="small muted">frequência '+((alunoStats(a.id).frequencia===null)?"—":alunoStats(a.id).frequencia+"%")+'</span></div>'
+          +'<div class="seg" role="group" aria-label="Marcação de '+esc(a.name)+'">'
+          +seg("presente","Presente","on-p")+seg("falta","Falta","on-f")+seg("atraso","Atraso","on-a")
+          +'</div></div>';
+      }).join("")
+      :'<div class="empty">Nenhum aluno ativo nesta turma. Cadastre os alunos na aba Jovens Aprendizes.</div>')
+    +'<div class="row" style="margin-top:1rem">'
+    +'<button class="btn primary" '+(alunos.length?"":"disabled")+' onclick="callSave()">'+(existing?"Salvar edição da chamada":"Salvar e confirmar chamada")+'</button>'
+    +'<button class="btn" onclick="callAll(\'presente\')">Marcar todos presentes</button>'
+    +'<span class="muted small">Salvo neste navegador.</span></div></section>'
+    +'<section class="card"><h2>Chamadas recentes desta turma</h2>'
+    +(hist.length? '<table><thead><tr><th>Data</th><th>Presentes</th><th>Faltas</th><th>Atrasos</th><th>Registrada por</th><th></th></tr></thead><tbody>'
+      +hist.map(function(c){
+          var vs=Object.values(c.records||{});
+          return '<tr><td data-l="Data">'+fmtDate(c.date)+'</td>'
+            +'<td data-l="Presentes">'+vs.filter(function(v){return v==="presente";}).length+'</td>'
+            +'<td data-l="Faltas">'+vs.filter(function(v){return v==="falta";}).length+'</td>'
+            +'<td data-l="Atrasos">'+vs.filter(function(v){return v==="atraso";}).length+'</td>'
+            +'<td data-l="Por">'+esc((userById(c.teacherId)||{}).name||"—")+'</td>'
+            +'<td class="act"><button class="btn sm" onclick="callOpen(\''+c.date+'\')">Abrir / editar</button></td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<p class="muted">Nenhuma chamada registrada nesta turma.</p>')
+    +'</section>';
+}
+function callChange(){
+  callDraft={turmaId:val("c-turma"),date:val("c-date")||todayISO(),records:null};
+  render();
+}
+function callOpen(date){ callDraft.records=null; callDraft.date=date; render(); window.scrollTo(0,0); }
+function callMark(alunoId,st){ callDraft.records[alunoId]=st; render(); }
+function callAll(st){ Object.keys(callDraft.records||{}).forEach(function(k){callDraft.records[k]=st;}); render(); }
+function callSave(){
+  var turma=turmaById(callDraft.turmaId), u=me();
+  var existing=S.chamadas.find(function(c){return c.turmaId===turma.id && c.date===callDraft.date;});
+  if(existing){
+    var changes=[];
+    Object.keys(callDraft.records).forEach(function(id){
+      if(existing.records[id] && existing.records[id]!==callDraft.records[id])
+        changes.push(((alunoById(id)||{}).name||id)+": "+statusName(existing.records[id])+" → "+statusName(callDraft.records[id]));
+    });
+    existing.records=Object.assign({},callDraft.records);
+    existing.updatedAt=Date.now();
+    audit("Chamada editada","Turma "+turma.name+" · "+fmtDate(callDraft.date)+(changes.length?" · "+changes.join("; "):" · sem mudanças de marcação"));
+    toast("Chamada atualizada.");
+  }else{
+    S.chamadas.push({id:uid(),turmaId:turma.id,date:callDraft.date,teacherId:u.id,
+      discipline:turma.discipline||"",records:Object.assign({},callDraft.records),
+      createdAt:Date.now(),updatedAt:Date.now()});
+    audit("Chamada registrada","Turma "+turma.name+" · "+fmtDate(callDraft.date));
+    toast("Chamada salva. As faltas já estão no painel da assistente social.");
+  }
+  save(); render();
+}
+
+/* ============================ ASSISTENTE SOCIAL ============================ */
+function vAssistente(){
+  var recs=flatRecords();
+  var faltas=recs.filter(function(r){return r.status==="falta";});
+  var just=faltas.filter(function(r){return r.justStatus==="aprovada";}).length;
+  var pend=S.justificativas.filter(function(j){return j.status==="pendente";}).length;
+  var abaixo=S.alunos.filter(function(a){var st=alunoStats(a.id);return a.status!=="inativo"&&st.frequencia!==null&&st.frequencia<LIMITE_FREQUENCIA;}).length;
+  var fStatus=filters.justStatus||"todas";
+  var justs=S.justificativas.slice().sort(function(a,b){return b.createdAt-a.createdAt;})
+    .filter(function(j){return fStatus==="todas"||j.status===fStatus;});
+  var busca=(filters.faltaBusca||"").toLowerCase();
+  var faltasView=faltas.filter(function(r){return !busca||r.aluno.toLowerCase().indexOf(busca)>=0;}).slice(0,60);
+  return '<h1>Faltas e justificativas</h1>'
+    +'<p class="muted">Acompanhamento das ausências, análise de justificativas e atendimentos (acesso restrito).</p>'
+    +'<div class="grid g4" style="margin:1rem 0">'
+    +statCard(S.alunos.filter(function(a){return a.status!=="inativo";}).length,"Alunos ativos")
+    +statCard(faltas.length,"Total de faltas","red")
+    +statCard(just,"Faltas justificadas","green")
+    +statCard(faltas.length-just,"Faltas não justificadas","amber")
+    +'</div><div class="grid g2" style="margin-bottom:1rem">'
+    +statCard(pend,"Justificativas pendentes","amber")
+    +statCard(abaixo,"Alunos abaixo de "+LIMITE_FREQUENCIA+"% de frequência","red")
+    +'</div>'
+    +'<section class="card"><div class="row between"><h2>Justificativas</h2>'
+    +'<div class="row"><select aria-label="Filtrar por situação" onchange="filters.justStatus=this.value;render()">'
+    +[["todas","Todas"],["pendente","Pendentes"],["aprovada","Aprovadas"],["reprovada","Reprovadas"]].map(function(o){
+        return '<option value="'+o[0]+'"'+(fStatus===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")
+    +'</select><button class="btn primary" onclick="justForm()">Nova justificativa</button></div></div>'
+    +(justs.length? '<table><thead><tr><th>Aluno</th><th>Falta em</th><th>Motivo</th><th>Anexo</th><th>Situação</th><th>Análise</th><th></th></tr></thead><tbody>'
+      +justs.map(function(j){
+          var a=alunoById(j.alunoId);
+          return '<tr><td data-l="Aluno"><a href="#" onclick="go(\'perfil\',\''+j.alunoId+'\');return false">'+esc(a?a.name:"—")+'</a></td>'
+            +'<td data-l="Falta em">'+fmtDate(j.date)+'</td>'
+            +'<td data-l="Motivo">'+esc(j.reason)+(j.detail?'<br><span class="muted small">'+esc(j.detail)+'</span>':"")+'</td>'
+            +'<td data-l="Anexo">'+(j.attachment?'<a href="'+j.attachment.dataUrl+'" download="'+esc(j.attachment.name)+'">'+esc(j.attachment.name)+'</a>':"—")+'</td>'
+            +'<td data-l="Situação">'+justBadge(j.status)+(j.obs?'<br><span class="muted small">'+esc(j.obs)+'</span>':"")+'</td>'
+            +'<td data-l="Análise">'+(j.reviewedBy?esc(j.reviewedBy)+'<br><span class="muted small">'+fmtDateTime(j.reviewedAt)+'</span>':"—")+'</td>'
+            +'<td class="act"><button class="btn sm" onclick="justReview(\''+j.id+'\')">Analisar</button></td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<div class="empty">Nenhuma justificativa '+(fStatus==="todas"?"registrada ainda":("com situação “"+justName(fStatus)+"”"))+'.</div>')
+    +'</section>'
+    +'<section class="card"><div class="row between"><h2>Faltas registradas</h2>'
+    +'<input type="search" style="max-width:260px" placeholder="Buscar aluno…" value="'+esc(filters.faltaBusca||"")+'" '
+    +'oninput="filters.faltaBusca=this.value;render();var e=document.querySelector(\'input[type=search]\');e.focus();e.setSelectionRange(e.value.length,e.value.length)"></div>'
+    +(faltasView.length? '<table><thead><tr><th>Data</th><th>Aluno</th><th>Turma</th><th>Professor</th><th>Justificativa</th><th></th></tr></thead><tbody>'
+      +faltasView.map(function(r){
+          return '<tr><td data-l="Data">'+fmtDate(r.date)+'</td>'
+            +'<td data-l="Aluno"><a href="#" onclick="go(\'perfil\',\''+r.alunoId+'\');return false">'+esc(r.aluno)+'</a></td>'
+            +'<td data-l="Turma">'+esc(r.turma)+'</td><td data-l="Professor">'+esc(r.teacher)+'</td>'
+            +'<td data-l="Justificativa">'+justBadge(r.justStatus)+'</td>'
+            +'<td class="act">'+(r.justId
+                ? '<button class="btn sm" onclick="justReview(\''+r.justId+'\')">Ver justificativa</button>'
+                : '<button class="btn sm" onclick="justForm(\''+r.alunoId+'\',\''+r.chamadaId+'\',\''+r.date+'\')">Registrar justificativa</button>')
+            +'</td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<div class="empty">Nenhuma falta registrada'+(busca?" para essa busca":" ainda")+'.</div>')
+    +'</section>'
+    +vAtendimentos();
+}
+function vAtendimentos(){
+  var list=S.atendimentos.slice().sort(function(a,b){return b.createdAt-a.createdAt;}).slice(0,30);
+  return '<section class="card"><h2>Atendimentos e observações sociais</h2>'
+    +'<p class="muted small">Registro restrito: só administrador e assistente social veem esta área.</p>'
+    +'<form onsubmit="return atendimentoSave(event)"><div class="grid g3">'
+    +'<div><label class="f" for="at-aluno">Aluno</label><select id="at-aluno" required>'
+    +'<option value="">Selecione…</option>'
+    +S.alunos.slice().sort(function(a,b){return a.name.localeCompare(b.name);}).map(function(a){
+        return '<option value="'+a.id+'">'+esc(a.name)+'</option>';}).join("")
+    +'</select></div>'
+    +'<div><label class="f" for="at-date">Data</label><input id="at-date" type="date" value="'+todayISO()+'" required></div>'
+    +'<div><label class="f" for="at-next">Próximo retorno (opcional)</label><input id="at-next" type="date"></div>'
+    +'</div><label class="f" for="at-note">Observação do atendimento</label>'
+    +'<textarea id="at-note" required placeholder="O que foi conversado, combinados, encaminhamentos…"></textarea>'
+    +'<p style="margin-top:.7rem"><button class="btn primary">Registrar atendimento</button></p></form>'
+    +(list.length? '<table><thead><tr><th>Data</th><th>Aluno</th><th>Observação</th><th>Retorno</th><th>Registrado por</th></tr></thead><tbody>'
+      +list.map(function(x){
+          return '<tr><td data-l="Data">'+fmtDate(x.date)+'</td>'
+            +'<td data-l="Aluno">'+esc((alunoById(x.alunoId)||{}).name||"—")+'</td>'
+            +'<td data-l="Observação">'+esc(x.note)+'</td>'
+            +'<td data-l="Retorno">'+(x.nextDate?fmtDate(x.nextDate):"—")+'</td>'
+            +'<td data-l="Por">'+esc(x.createdBy)+'</td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<p class="muted">Nenhum atendimento registrado.</p>')
+    +'</section>';
+}
+function atendimentoSave(ev){
+  ev.preventDefault();
+  var alunoId=val("at-aluno");
+  S.atendimentos.push({id:uid(),alunoId:alunoId,date:val("at-date"),nextDate:val("at-next"),
+    note:val("at-note"),createdBy:me().name,createdAt:Date.now()});
+  audit("Atendimento registrado","Aluno: "+((alunoById(alunoId)||{}).name||"—"));
+  save(); render(); toast("Atendimento registrado.");
+  return false;
+}
+/* ---- justificativas: criar / analisar ---- */
+function openModal(html){
+  closeModal();
+  var d=document.createElement("div"); d.className="overlay"; d.id="overlay";
+  d.innerHTML='<div class="modal" role="dialog" aria-modal="true">'+html+'</div>';
+  d.addEventListener("click",function(e){ if(e.target===d) closeModal(); });
+  document.body.appendChild(d);
+  var f=d.querySelector("input,select,textarea,button"); if(f) f.focus();
+}
+function closeModal(){ var o=document.getElementById("overlay"); if(o) o.remove(); }
+function justForm(alunoId,chamadaId,date){
+  var faltas=flatRecords().filter(function(r){return r.status==="falta";});
+  openModal('<h2>Nova justificativa</h2>'
+    +'<form onsubmit="return justSave(event)">'
+    +'<input type="hidden" id="j-chamada" value="'+esc(chamadaId||"")+'">'
+    +'<label class="f" for="j-aluno">Aluno</label><select id="j-aluno" required onchange="justAlunoChange()">'
+    +'<option value="">Selecione…</option>'
+    +S.alunos.slice().sort(function(a,b){return a.name.localeCompare(b.name);}).map(function(a){
+        return '<option value="'+a.id+'"'+(a.id===alunoId?" selected":"")+'>'+esc(a.name)+'</option>';}).join("")
+    +'</select>'
+    +'<label class="f" for="j-date">Data da falta</label>'
+    +'<input id="j-date" type="date" required value="'+esc(date||todayISO())+'" list="j-datas">'
+    +'<datalist id="j-datas">'+faltas.map(function(r){return '<option value="'+r.date+'">';}).join("")+'</datalist>'
+    +'<label class="f" for="j-reason">Motivo</label>'
+    +'<select id="j-reason" required><option value="">Selecione…</option>'
+    +["Atestado médico","Doença","Problema de transporte","Compromisso familiar","Documento / órgão público","Trabalho / empresa","Outro"]
+      .map(function(m){return '<option>'+m+'</option>';}).join("")
+    +'</select>'
+    +'<label class="f" for="j-detail">Detalhes</label><textarea id="j-detail" placeholder="Descreva o que o aluno apresentou…"></textarea>'
+    +'<label class="f" for="j-file">Anexo (foto ou PDF do atestado/documento)</label>'
+    +'<input id="j-file" type="file" accept="image/*,.pdf">'
+    +'<p class="muted small">O anexo fica guardado neste navegador. Arquivos muito grandes podem encher o espaço — prefira foto nítida e leve.</p>'
+    +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar justificativa</button>'
+    +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
+}
+function justAlunoChange(){ /* mantém a data escolhida; a ligação é por aluno + data/chamada */ }
+function justSave(ev){
+  ev.preventDefault();
+  var alunoId=val("j-aluno"), date=val("j-date"), chamadaId=val("j-chamada")||null;
+  if(!chamadaId){
+    var rec=flatRecords().find(function(r){return r.alunoId===alunoId&&r.date===date&&r.status==="falta";});
+    if(rec) chamadaId=rec.chamadaId;
+  }
+  var file=document.getElementById("j-file").files[0];
+  function finish(attachment){
+    S.justificativas.push({id:uid(),alunoId:alunoId,chamadaId:chamadaId,date:date,
+      reason:val("j-reason"),detail:val("j-detail"),status:"pendente",obs:"",
+      attachment:attachment,createdBy:me().name,createdAt:Date.now(),reviewedBy:"",reviewedAt:null});
+    audit("Justificativa registrada","Aluno: "+((alunoById(alunoId)||{}).name||"—")+" · falta em "+fmtDate(date));
+    save(); closeModal(); render(); toast("Justificativa registrada como pendente.");
+  }
+  if(file){
+    if(file.size>2.5*1024*1024){ toast("Anexo grande demais para guardar no navegador (máx. ~2,5 MB)."); return false; }
+    var reader=new FileReader();
+    reader.onload=function(){ finish({name:file.name,type:file.type,dataUrl:reader.result}); };
+    reader.onerror=function(){ toast("Não foi possível ler o anexo."); };
+    reader.readAsDataURL(file);
+  }else finish(null);
+  return false;
+}
+function justReview(id){
+  var j=S.justificativas.find(function(x){return x.id===id;}); if(!j) return;
+  var a=alunoById(j.alunoId);
+  var anexo="";
+  if(j.attachment){
+    anexo = (j.attachment.type||"").indexOf("image")===0
+      ? '<p><img src="'+j.attachment.dataUrl+'" alt="Anexo da justificativa" style="max-width:100%;border-radius:10px;border:1px solid var(--line)"></p>'
+      : '<p><a class="btn sm" href="'+j.attachment.dataUrl+'" download="'+esc(j.attachment.name)+'">Baixar anexo: '+esc(j.attachment.name)+'</a></p>';
+  }
+  openModal('<h2>Analisar justificativa</h2>'
+    +'<p><b>'+esc(a?a.name:"—")+'</b> · falta em '+fmtDate(j.date)+'<br>'
+    +'Motivo: '+esc(j.reason)+(j.detail?'<br><span class="muted">'+esc(j.detail)+'</span>':"")+'</p>'
+    +'<p>Situação atual: '+justBadge(j.status)
+    +(j.reviewedBy?' <span class="muted small">por '+esc(j.reviewedBy)+' em '+fmtDateTime(j.reviewedAt)+'</span>':"")+'</p>'
+    +anexo
+    +'<label class="f" for="jr-obs">Observação da análise</label>'
+    +'<textarea id="jr-obs" placeholder="Ex.: atestado confere com a data da falta.">'+esc(j.obs||"")+'</textarea>'
+    +'<div class="row" style="margin-top:1rem">'
+    +'<button class="btn primary" onclick="justDecide(\''+j.id+'\',\'aprovada\')">Aprovar</button>'
+    +'<button class="btn danger" onclick="justDecide(\''+j.id+'\',\'reprovada\')">Reprovar</button>'
+    +'<button class="btn" onclick="justDecide(\''+j.id+'\',\'pendente\')">Voltar para pendente</button>'
+    +'<button class="btn ghost" onclick="closeModal()">Fechar</button></div>'
+    +'<p class="muted small">Aprovar não apaga a falta: ela passa a contar como justificada nos indicadores, relatórios e na exportação IOB.</p>');
+}
+function justDecide(id,status){
+  var j=S.justificativas.find(function(x){return x.id===id;}); if(!j) return;
+  j.status=status; j.obs=val("jr-obs"); j.reviewedBy=me().name; j.reviewedAt=Date.now();
+  audit("Justificativa "+justName(status).toLowerCase(),
+        "Aluno: "+((alunoById(j.alunoId)||{}).name||"—")+" · falta em "+fmtDate(j.date)+(j.obs?" · "+j.obs:""));
+  save(); closeModal(); render();
+  toast("Justificativa "+justName(status).toLowerCase()+".");
+}
+
+/* ============================ ALUNOS ============================ */
+function vAlunos(){
+  var busca=(filters.alunoBusca||"").toLowerCase();
+  var turmaF=filters.alunoTurma||"todas";
+  var list=S.alunos.slice().sort(function(a,b){return a.name.localeCompare(b.name);})
+    .filter(function(a){
+      return (turmaF==="todas"||a.turmaId===turmaF)
+        && (!busca || a.name.toLowerCase().indexOf(busca)>=0
+            || (a.cpf||"").indexOf(busca)>=0 || (a.matricula||"").toLowerCase().indexOf(busca)>=0);
+    });
+  return '<h1>Jovens Aprendizes</h1>'
+    +'<div class="row between" style="margin:.6rem 0 1rem">'
+    +'<div class="row"><input type="search" style="max-width:260px" placeholder="Buscar nome, CPF ou matrícula…" value="'+esc(filters.alunoBusca||"")+'" '
+    +'oninput="filters.alunoBusca=this.value;render();var e=document.querySelector(\'input[type=search]\');e.focus();e.setSelectionRange(e.value.length,e.value.length)">'
+    +'<select aria-label="Filtrar por turma" onchange="filters.alunoTurma=this.value;render()">'
+    +'<option value="todas">Todas as turmas</option>'
+    +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(turmaF===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
+    +'</select></div>'
+    +(can("admin","assistente")?'<button class="btn primary" onclick="alunoForm()">Novo aluno</button>':"")
+    +'</div>'
+    +(list.length? '<section class="card"><table><thead><tr><th>Nome</th><th>CPF / matrícula</th><th>Turma</th><th>Curso</th><th>Situação</th><th>Frequência</th><th>Faltas</th><th></th></tr></thead><tbody>'
+      +list.map(function(a){
+          var st=alunoStats(a.id), t=turmaById(a.turmaId);
+          return '<tr><td data-l="Nome"><a href="#" onclick="go(\'perfil\',\''+a.id+'\');return false"><b>'+esc(a.name)+'</b></a></td>'
+            +'<td data-l="CPF/matr.">'+esc(a.cpf||a.matricula||"—")+'</td>'
+            +'<td data-l="Turma">'+esc(t?t.name:"—")+'</td>'
+            +'<td data-l="Curso">'+esc(a.course||"—")+'</td>'
+            +'<td data-l="Situação">'+(a.status==="inativo"?'<span class="badge b-gray">Inativo</span>':'<span class="badge b-green">Ativo</span>')+'</td>'
+            +'<td data-l="Frequência">'+freqBadge(st.frequencia)+'</td>'
+            +'<td data-l="Faltas">'+st.faltas+'</td>'
+            +'<td class="act"><button class="btn sm" onclick="go(\'perfil\',\''+a.id+'\')">Perfil</button> '
+            +(can("admin","assistente")?'<button class="btn sm" onclick="alunoForm(\''+a.id+'\')">Editar</button>':"")
+            +'</td></tr>';
+        }).join("")+'</tbody></table></section>'
+      :'<div class="empty">'+(S.alunos.length?"Nenhum aluno encontrado para esse filtro."
+        :"Nenhum aluno cadastrado ainda."+(can("admin","assistente")?' Clique em <b>Novo aluno</b> para começar.':""))+'</div>');
+}
+function alunoForm(id){
+  var a=id?alunoById(id):{name:"",cpf:"",matricula:"",turmaId:"",course:"",entryDate:todayISO(),
+    status:"ativo",contact:"",iobCodigo:"",iobVinculo:""};
+  openModal('<h2>'+(id?"Editar aluno":"Novo aluno")+'</h2>'
+    +'<form onsubmit="return alunoSave(event,\''+(id||"")+'\')">'
+    +'<label class="f" for="al-name">Nome completo *</label><input id="al-name" type="text" required value="'+esc(a.name)+'">'
+    +'<div class="grid g2"><div><label class="f" for="al-cpf">CPF</label><input id="al-cpf" type="text" inputmode="numeric" value="'+esc(a.cpf||"")+'" placeholder="000.000.000-00"></div>'
+    +'<div><label class="f" for="al-mat">Matrícula</label><input id="al-mat" type="text" value="'+esc(a.matricula||"")+'"></div></div>'
+    +'<div class="grid g2"><div><label class="f" for="al-turma">Turma *</label><select id="al-turma" required>'
+    +'<option value="">Selecione…</option>'
+    +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(a.turmaId===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
+    +'</select></div>'
+    +'<div><label class="f" for="al-course">Curso</label><input id="al-course" type="text" value="'+esc(a.course||"")+'"></div></div>'
+    +'<div class="grid g2"><div><label class="f" for="al-entry">Data de ingresso</label><input id="al-entry" type="date" value="'+esc(a.entryDate||"")+'"></div>'
+    +'<div><label class="f" for="al-status">Situação</label><select id="al-status">'
+    +'<option value="ativo"'+(a.status!=="inativo"?" selected":"")+'>Ativo</option>'
+    +'<option value="inativo"'+(a.status==="inativo"?" selected":"")+'>Inativo</option></select></div></div>'
+    +'<label class="f" for="al-contact">Contato (telefone/e-mail)</label><input id="al-contact" type="text" value="'+esc(a.contact||"")+'">'
+    +'<h3 style="margin-top:1rem">Integração IOB</h3>'
+    +'<div class="grid g2"><div><label class="f" for="al-iob-cod">Código do funcionário (até 5 dígitos)</label>'
+    +'<input id="al-iob-cod" type="text" inputmode="numeric" maxlength="5" value="'+esc(a.iobCodigo||"")+'" placeholder="Ex.: 00123"></div>'
+    +'<div><label class="f" for="al-iob-vinc">Vínculo (até 20 dígitos)</label>'
+    +'<input id="al-iob-vinc" type="text" inputmode="numeric" maxlength="20" value="'+esc(a.iobVinculo||"")+'"></div></div>'
+    +'<p class="muted small">Usados na exportação para a IOB Folha. Confirme os códigos com o DP.</p>'
+    +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar aluno</button>'
+    +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
+}
+function alunoSave(ev,id){
+  ev.preventDefault();
+  var cpf=val("al-cpf"), mat=val("al-mat");
+  var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(mat&&x.matricula===mat));});
+  if(dup){ toast("Já existe aluno com esse CPF ou matrícula: "+dup.name); return false; }
+  var cod=val("al-iob-cod").replace(/\D/g,""), vinc=val("al-iob-vinc").replace(/\D/g,"");
+  var data={name:val("al-name"),cpf:cpf,matricula:mat,turmaId:val("al-turma"),course:val("al-course"),
+    entryDate:val("al-entry"),status:val("al-status"),contact:val("al-contact"),
+    iobCodigo:cod,iobVinculo:vinc};
+  if(id){
+    Object.assign(alunoById(id),data);
+    audit("Aluno editado",data.name);
+  }else{
+    data.id=uid(); S.alunos.push(data);
+    audit("Aluno cadastrado",data.name+" · turma "+((turmaById(data.turmaId)||{}).name||"—"));
+  }
+  save(); closeModal(); render(); toast("Aluno salvo.");
+  return false;
+}
+function vPerfil(){
+  var a=alunoById(viewArg);
+  if(!a) return '<div class="empty">Aluno não encontrado.</div><p><button class="btn" onclick="go(\'alunos\')">Voltar</button></p>';
+  var st=alunoStats(a.id), t=turmaById(a.turmaId);
+  var justs=S.justificativas.filter(function(j){return j.alunoId===a.id;})
+    .sort(function(x,y){return y.createdAt-x.createdAt;});
+  var ats=can("admin","assistente")
+    ? S.atendimentos.filter(function(x){return x.alunoId===a.id;}).sort(function(x,y){return y.createdAt-x.createdAt;})
+    : null;
+  return '<p><button class="btn sm" onclick="go(\'alunos\')">← Jovens Aprendizes</button></p>'
+    +'<h1>'+esc(a.name)+'</h1>'
+    +'<p class="muted">'+esc(t?t.name:"Sem turma")+(a.course?" · "+esc(a.course):"")
+    +' · '+(a.status==="inativo"?"Inativo":"Ativo")
+    +(a.cpf?" · CPF "+esc(a.cpf):"")+(a.matricula?" · matrícula "+esc(a.matricula):"")
+    +(a.entryDate?" · ingresso em "+fmtDate(a.entryDate):"")
+    +(a.contact?" · "+esc(a.contact):"")+'</p>'
+    +(can("admin","assistente")?'<p><button class="btn sm" onclick="alunoForm(\''+a.id+'\')">Editar cadastro</button></p>':"")
+    +'<div class="grid g4" style="margin:1rem 0">'
+    +statCard(st.frequencia===null?"—":st.frequencia+"%","Frequência")
+    +statCard(st.presentes,"Presenças","green")
+    +statCard(st.faltas,"Faltas ("+st.faltasJustificadas+" justificadas)","red")
+    +statCard(st.atrasos,"Atrasos","amber")
+    +'</div>'
+    +'<section class="card"><h2>Histórico de frequência</h2>'
+    +(st.records.length? '<table><thead><tr><th>Data</th><th>Turma</th><th>Professor</th><th>Marcação</th><th>Justificativa</th></tr></thead><tbody>'
+      +st.records.map(function(r){
+          return '<tr><td data-l="Data">'+fmtDate(r.date)+'</td><td data-l="Turma">'+esc(r.turma)+'</td>'
+            +'<td data-l="Professor">'+esc(r.teacher)+'</td><td data-l="Marcação">'+statusBadge(r.status)+'</td>'
+            +'<td data-l="Justificativa">'+(r.status==="falta"?justBadge(r.justStatus):"—")+'</td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<p class="muted">Nenhum registro de chamada para este aluno ainda.</p>')
+    +'</section>'
+    +'<section class="card"><h2>Justificativas</h2>'
+    +(justs.length? '<table><thead><tr><th>Falta em</th><th>Motivo</th><th>Situação</th><th>Observação</th></tr></thead><tbody>'
+      +justs.map(function(j){
+          return '<tr><td data-l="Falta em">'+fmtDate(j.date)+'</td><td data-l="Motivo">'+esc(j.reason)
+            +(j.detail?'<br><span class="muted small">'+esc(j.detail)+'</span>':"")+'</td>'
+            +'<td data-l="Situação">'+justBadge(j.status)+'</td>'
+            +'<td data-l="Observação">'+esc(j.obs||"—")+'</td></tr>';
+        }).join("")+'</tbody></table>'
+      :'<p class="muted">Nenhuma justificativa registrada.</p>')
+    +'</section>'
+    +(ats!==null? '<section class="card"><h2>Atendimentos sociais</h2>'
+      +(ats.length? ats.map(function(x){
+          return '<p><b>'+fmtDate(x.date)+'</b> — '+esc(x.note)
+            +(x.nextDate?' <span class="muted">(retorno: '+fmtDate(x.nextDate)+')</span>':"")
+            +'<br><span class="muted small">Registrado por '+esc(x.createdBy)+'</span></p>';
+        }).join("") : '<p class="muted">Nenhum atendimento registrado.</p>')
+      +'</section>' : "");
+}
+
+/* ============================ TURMAS E USUÁRIOS ============================ */
+function vTurmas(){
+  var list=S.turmas.slice().sort(function(a,b){return a.name.localeCompare(b.name);});
+  return '<h1>Turmas</h1>'
+    +(can("admin")?'<p style="margin:.6rem 0 1rem"><button class="btn primary" onclick="turmaForm()">Nova turma</button></p>':"")
+    +(list.length? '<section class="card"><table><thead><tr><th>Turma</th><th>Curso</th><th>Disciplina</th><th>Professor</th><th>Alunos ativos</th><th>Frequência</th><th></th></tr></thead><tbody>'
+      +list.map(function(t){
+          var recs=flatRecords().filter(function(r){return r.turmaId===t.id;});
+          var freq=recs.length?Math.round(recs.filter(function(r){return r.status!=="falta";}).length/recs.length*100):null;
+          return '<tr><td data-l="Turma"><b>'+esc(t.name)+'</b></td>'
+            +'<td data-l="Curso">'+esc(t.course||"—")+'</td>'
+            +'<td data-l="Disciplina">'+esc(t.discipline||"—")+'</td>'
+            +'<td data-l="Professor">'+esc((userById(t.teacherId)||{}).name||"—")+'</td>'
+            +'<td data-l="Alunos">'+S.alunos.filter(function(a){return a.turmaId===t.id&&a.status!=="inativo";}).length+'</td>'
+            +'<td data-l="Frequência">'+freqBadge(freq)+'</td>'
+            +'<td class="act">'+(can("admin")?'<button class="btn sm" onclick="turmaForm(\''+t.id+'\')">Editar</button>':"")+'</td></tr>';
+        }).join("")+'</tbody></table></section>'
+      :'<div class="empty">Nenhuma turma cadastrada ainda.</div>');
+}
+function turmaForm(id){
+  var t=id?turmaById(id):{name:"",course:"",discipline:"",teacherId:""};
+  var profs=S.users.filter(function(u){return u.role==="professor"&&u.active!==false;});
+  openModal('<h2>'+(id?"Editar turma":"Nova turma")+'</h2>'
+    +'<form onsubmit="return turmaSave(event,\''+(id||"")+'\')">'
+    +'<label class="f" for="tu-name">Nome da turma *</label><input id="tu-name" type="text" required value="'+esc(t.name)+'" placeholder="Ex.: Turma A — Manhã">'
+    +'<label class="f" for="tu-course">Curso</label><input id="tu-course" type="text" value="'+esc(t.course||"")+'">'
+    +'<label class="f" for="tu-disc">Disciplina</label><input id="tu-disc" type="text" value="'+esc(t.discipline||"")+'">'
+    +'<label class="f" for="tu-teacher">Professor responsável</label><select id="tu-teacher">'
+    +'<option value="">Sem professor vinculado</option>'
+    +profs.map(function(u){return '<option value="'+u.id+'"'+(t.teacherId===u.id?" selected":"")+'>'+esc(u.name)+'</option>';}).join("")
+    +'</select>'
+    +(profs.length?"":'<p class="muted small">Nenhum professor cadastrado ainda — crie em Usuários e volte para vincular.</p>')
+    +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar turma</button>'
+    +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
+}
+function turmaSave(ev,id){
+  ev.preventDefault();
+  var data={name:val("tu-name"),course:val("tu-course"),discipline:val("tu-disc"),teacherId:val("tu-teacher")};
+  if(id){ Object.assign(turmaById(id),data); audit("Turma editada",data.name); }
+  else{ data.id=uid(); S.turmas.push(data); audit("Turma criada",data.name); }
+  save(); closeModal(); render(); toast("Turma salva.");
+  return false;
+}
+function vUsuarios(){
+  return '<h1>Usuários</h1><p class="muted">Cada perfil vê apenas o que é dele: professor faz chamada das próprias turmas; '
+    +'assistente social cuida de faltas e justificativas; administrador vê tudo. '
+    +'O login é o <b>e-mail institucional @'+LOGIN_DOMAIN+'</b>: novos usuários só são criados com e-mail desse domínio.</p>'
+    +(S.users.some(function(x){return !isDomainEmail(x.login);})
+      ? '<div class="alert warn">Há conta(s) antiga(s) com login fora do domínio @'+LOGIN_DOMAIN+'. '
+        +'Elas só entram depois de trocar o login pelo e-mail @'+LOGIN_DOMAIN+' (o sistema pede isso no login). '
+        +'Você também pode editar cada uma aqui e fazer a troca.</div>' : "")
+    +'<p style="margin:.6rem 0 1rem"><button class="btn primary" onclick="userForm()">Novo usuário</button></p>'
+    +'<section class="card"><table><thead><tr><th>Nome</th><th>E-mail (login)</th><th>Perfil</th><th>Situação</th><th></th></tr></thead><tbody>'
+    +S.users.slice().sort(function(a,b){return a.name.localeCompare(b.name);}).map(function(u){
+        return '<tr><td data-l="Nome"><b>'+esc(u.name)+'</b></td>'
+          +'<td data-l="E-mail">'+esc(u.login)
+          +(isDomainEmail(u.login)?"":'<br><span class="badge b-amber">fora do domínio</span>')+'</td>'
+          +'<td data-l="Perfil"><span class="badge b-blue">'+roleName(u.role)+'</span></td>'
+          +'<td data-l="Situação">'+(u.active===false?'<span class="badge b-gray">Inativo</span>':'<span class="badge b-green">Ativo</span>')+'</td>'
+          +'<td class="act"><button class="btn sm" onclick="userForm(\''+u.id+'\')">Editar</button></td></tr>';
+      }).join("")
+    +'</tbody></table></section>'
+    +'<section class="card"><h2>Entrar com Google (@'+LOGIN_DOMAIN+')</h2>'
+    +'<p class="muted">Com o Client ID configurado e a página hospedada numa origem autorizada, '
+    +'a tela de login mostra o botão do Google. Só entra quem já estiver <b>cadastrado e ativo</b> '
+    +'com o mesmo e-mail @'+LOGIN_DOMAIN+' — <b>sem autocadastro</b>. O login com e-mail e senha continua funcionando.</p>'
+    +(googleClientFromServer()
+      ? '<div class="alert ok">Client ID definido no servidor (variável <code class="k">GOOGLE_CLIENT_ID</code>). '
+        +'Para trocar, altere a variável no Railway e reinicie o serviço. '
+        +'Confira se o endereço desta página (<code class="k">'+esc(location.origin)+'</code>) está nas '
+        +'origens JavaScript autorizadas do Client ID no Google Cloud.</div>'
+        +'<p class="muted small" style="word-break:break-all">Client ID em uso: <code class="k">'+esc(googleClientId())+'</code></p>'
+      : (googleClientId()
+        ? '<div class="alert ok">Client ID configurado. '
+          +(location.protocol==="file:"
+            ? 'Mas você está abrindo o arquivo local: o Google não autoriza essa origem, então o botão '
+              +'fica desativado até a página ser hospedada (https) numa origem autorizada.'
+            : 'Confira se a origem onde esta página está hospedada está nas origens JavaScript '
+              +'autorizadas do Client ID no Google Cloud.')
+          +'</div>'
+        : '<div class="alert warn">Client ID ainda não configurado — o botão do Google fica desativado '
+          +'na tela de login. No Railway, defina a variável <code class="k">GOOGLE_CLIENT_ID</code>.</div>')
+      +'<label class="f" for="g-client-id">Client ID do Google (OAuth 2.0)</label>'
+      +'<input id="g-client-id" type="text" autocomplete="off" spellcheck="false" '
+      +'placeholder="000000000000-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com" '
+      +'value="'+esc(googleClientId())+'" style="font-family:ui-monospace,Consolas,monospace;font-size:.86rem">'
+      +'<div class="row" style="margin-top:.7rem">'
+      +'<button class="btn primary" onclick="saveGoogleClientId()">Salvar Client ID</button>'
+      +(googleClientId()?'<button class="btn" onclick="removeGoogleClientId()">Remover</button>':"")
+      +'</div>')
+    +'<h3 style="margin-top:1.1rem">Como obter o Client ID (TI / administrador do Google Workspace da ACM)</h3>'
+    +'<ol class="muted" style="margin:.4rem 0;padding-left:1.3rem">'
+    +'<li>No Google Cloud Console do domínio '+LOGIN_DOMAIN+', crie (ou use) um projeto e configure a '
+    +'tela de consentimento OAuth como <b>interna</b>, restrita à organização.</li>'
+    +'<li>Em <b>APIs e serviços &gt; Credenciais</b>, crie um <b>ID do cliente OAuth 2.0</b> do tipo '
+    +'<b>Aplicativo da Web</b>.</li>'
+    +'<li>Em <b>Origens JavaScript autorizadas</b>, adicione a origem onde esta página ficará hospedada '
+    +'(ex.: <code class="k">https://frequencia.'+LOGIN_DOMAIN+'</code> — só a origem, sem caminho). '
+    +'Abrindo o arquivo local o Google não autoriza, por isso o botão exige hospedagem.</li>'
+    +'<li>Cole aqui o Client ID gerado (termina em <code class="k">.apps.googleusercontent.com</code>) e salve. '
+    +'Ele não é senha e pode ficar visível na página.</li>'
+    +'<li>Cadastre cada professor e a assistente social acima com o e-mail @'+LOGIN_DOMAIN+' exato da conta Google.</li>'
+    +'</ol>'
+    +'<p class="muted small">Nesta versão em HTML único os dados continuam só neste navegador e a conferência '
+    +'do login do Google (emissor, audiência, validade e domínio) é feita na tela. Para o SSO corporativo '
+    +'completo, com verificação no servidor, o passo seguinte é hospedar o sistema com backend.</p>'
+    +'</section>'
+    +'<section class="card"><h2>Backup dos dados</h2>'
+    +'<p class="muted">Os dados ficam neste navegador. Exporte o backup em JSON para guardar ou levar para outro aparelho, '
+    +'e importe aqui quando precisar restaurar.</p>'
+    +'<div class="row"><button class="btn navy" onclick="exportBackup()">Exportar backup (JSON)</button>'
+    +'<label class="btn" for="bk-file">Importar backup…</label>'
+    +'<input id="bk-file" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px" onchange="importBackup(this)">'
+    +'<button class="btn" onclick="downloadHtml()">Baixar este HTML único</button></div></section>';
+}
+function userForm(id){
+  var u=id?userById(id):{name:"",login:"",role:"professor",active:true};
+  openModal('<h2>'+(id?"Editar usuário":"Novo usuário")+'</h2>'
+    +'<form novalidate onsubmit="return userSave(event,\''+(id||"")+'\')">'
+    +'<label class="f" for="us-name">Nome *</label><input id="us-name" type="text" required value="'+esc(u.name)+'">'
+    +'<label class="f" for="us-login">E-mail institucional (login) *</label>'
+    +'<input id="us-login" type="email" required inputmode="email" autocomplete="off" '
+    +'placeholder="nome.sobrenome@'+LOGIN_DOMAIN+'" value="'+esc(u.login)+'" aria-describedby="us-login-hint">'
+    +'<p class="muted small" id="us-login-hint">'
+    +(id && !isDomainEmail(u.login)
+      ? 'Login antigo fora do domínio: para salvar, troque pelo e-mail @'+LOGIN_DOMAIN+' da pessoa.'
+      : 'Somente e-mails @'+LOGIN_DOMAIN+'. É com esse e-mail que a pessoa entra no sistema.')
+    +'</p>'
+    +'<label class="f" for="us-role">Perfil</label><select id="us-role">'
+    +[["professor","Professor"],["assistente","Assistente social"],["admin","Administrador"]].map(function(o){
+        return '<option value="'+o[0]+'"'+(u.role===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")
+    +'</select>'
+    +'<label class="f" for="us-pass">Senha '+(id?"(deixe vazio para manter)":(googleReady()?"(opcional — sem senha, entra só pelo Google)":"*"))+'</label>'
+    +'<input id="us-pass" type="password" '+(id||googleReady()?"":'required minlength="4"')+' autocomplete="new-password">'
+    +'<label class="f" for="us-active">Situação</label><select id="us-active">'
+    +'<option value="1"'+(u.active!==false?" selected":"")+'>Ativo</option>'
+    +'<option value="0"'+(u.active===false?" selected":"")+'>Inativo</option></select>'
+    +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar usuário</button>'
+    +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
+}
+function userSave(ev,id){
+  ev.preventDefault();
+  var login=val("us-login").toLowerCase();
+  if(!val("us-name")){ toast("Informe o nome do usuário."); return false; }
+  /* Todo login (novo ou editado) precisa ser e-mail @acmrio.org.br. */
+  if(!isDomainEmail(login)){ toast(domainEmailError()); return false; }
+  var dup=S.users.find(function(x){return x.id!==id&&String(x.login||"").toLowerCase()===login;});
+  if(dup){ toast("Esse e-mail já está cadastrado para outro usuário."); return false; }
+  var pass=val("us-pass");
+  /* Com o Google ativo, a senha é opcional: sem senha, a pessoa só entra pelo Google. */
+  if(pass && pass.length<4){ toast("A senha precisa ter pelo menos 4 caracteres."); return false; }
+  if(!id && !pass && !googleReady()){ toast("Informe uma senha (o login com Google ainda não está ativo)."); return false; }
+  if(id){
+    var u=userById(id);
+    if(u.id===me().id && val("us-active")==="0"){ toast("Você não pode inativar o próprio usuário."); return false; }
+    u.name=val("us-name"); u.login=login; u.role=val("us-role"); u.active=val("us-active")==="1";
+    if(pass) u.pass=hash(pass);
+    audit("Usuário editado",u.name+" ("+roleName(u.role)+")");
+  }else{
+    S.users.push({id:uid(),name:val("us-name"),login:login,pass:pass?hash(pass):"",
+      role:val("us-role"),active:val("us-active")==="1"});
+    audit("Usuário criado",val("us-name")+" ("+roleName(val("us-role"))+")");
+  }
+  save(); closeModal(); render(); toast("Usuário salvo.");
+  return false;
+}
+function saveGoogleClientId(){
+  var v=val("g-client-id");
+  if(v && !/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/i.test(v)){
+    toast("Client ID inválido: ele tem o formato 000000000000-xxxx.apps.googleusercontent.com.");
+    return;
+  }
+  S.googleClientId=v;
+  googleInitializedFor="";
+  audit(v?"Login com Google configurado":"Login com Google removido",
+        v?"Client ID salvo pelo administrador":"Client ID apagado pelo administrador");
+  save(); render();
+  toast(v?"Client ID salvo. O botão do Google aparece na tela de login quando a página estiver hospedada numa origem autorizada."
+         :"Client ID removido. O botão do Google fica desativado.");
+}
+function removeGoogleClientId(){
+  var el=document.getElementById("g-client-id");
+  if(el) el.value="";
+  saveGoogleClientId();
+}
+function exportBackup(){
+  download("backup-frequencia-"+todayISO()+".json",JSON.stringify(S,null,2),"application/json");
+  audit("Backup exportado","JSON com todos os dados"); save();
+}
+function importBackup(input){
+  var file=input.files[0]; if(!file) return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var d=JSON.parse(reader.result);
+      if(!d || !Array.isArray(d.users) || !Array.isArray(d.alunos)) throw new Error("formato");
+      openModal('<h2>Importar backup?</h2><p>Isso <b>substitui todos os dados atuais</b> deste navegador '
+        +'pelos dados do arquivo <b>'+esc(file.name)+'</b> ('+d.alunos.length+' alunos, '+d.users.length+' usuários).</p>'
+        +'<div class="row" style="margin-top:1rem"><button class="btn danger" id="bk-confirm">Substituir dados</button>'
+        +'<button class="btn" onclick="closeModal()">Cancelar</button></div>');
+      document.getElementById("bk-confirm").onclick=function(){
+        S=Object.assign(emptyState(),d);
+        S.iob=Object.assign({},DEFAULT_IOB_CONFIG,d.iob||{});
+        audit("Backup importado",file.name); save(); closeModal();
+        sessionStorage.removeItem(SESSION_KEY); render();
+        toast("Backup importado. Entre com um usuário do backup.");
+      };
+    }catch(e){ toast("Arquivo de backup inválido."); }
+  };
+  reader.readAsText(file);
+  input.value="";
+}
+
+/* ============================ RELATÓRIOS ============================ */
+function reportRecords(){
+  var f=filters.rel||{};
+  return scopedRecords().filter(function(r){
+    if(f.aluno && r.aluno.toLowerCase().indexOf(f.aluno.toLowerCase())<0) return false;
+    if(f.turmaId && r.turmaId!==f.turmaId) return false;
+    if(f.teacherId && r.teacherId!==f.teacherId) return false;
+    if(f.start && r.date<f.start) return false;
+    if(f.end && r.date>f.end) return false;
+    if(f.just && f.just!=="todas"){
+      if(f.just==="sem" && r.justStatus) return false;
+      if(f.just!=="sem" && r.justStatus!==f.just) return false;
+    }
+    if(f.status && f.status!=="todos" && r.status!==f.status) return false;
+    return true;
+  });
+}
+function vRelatorios(){
+  var f=filters.rel||(filters.rel={});
+  var recs=reportRecords();
+  var pres=recs.filter(function(r){return r.status==="presente";}).length;
+  var falt=recs.filter(function(r){return r.status==="falta";}).length;
+  var atr=recs.filter(function(r){return r.status==="atraso";}).length;
+  var freq=recs.length?Math.round((pres+atr)/recs.length*100):null;
+  function sel(id,label,opts,cur){
+    return '<div><label class="f" for="'+id+'">'+label+'</label><select id="'+id+'" onchange="relFilter()">'
+      +opts.map(function(o){return '<option value="'+o[0]+'"'+(cur===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")
+      +'</select></div>';
+  }
+  return '<h1>Relatórios</h1><p class="muted">Filtre e exporte em Excel/CSV ou PDF (impressão).</p>'
+    +'<section class="card no-print"><div class="grid g3">'
+    +'<div><label class="f" for="rel-aluno">Aluno</label><input id="rel-aluno" type="search" value="'+esc(f.aluno||"")+'" placeholder="Nome do aluno" oninput="relFilter(true)"></div>'
+    +sel("rel-turma","Turma",[["","Todas"]].concat(S.turmas.map(function(t){return [t.id,esc(t.name)];})),f.turmaId||"")
+    +sel("rel-teacher","Professor",[["","Todos"]].concat(S.users.filter(function(u){return u.role==="professor";})
+        .map(function(u){return [u.id,esc(u.name)];})),f.teacherId||"")
+    +'<div><label class="f" for="rel-start">De</label><input id="rel-start" type="date" value="'+esc(f.start||"")+'" onchange="relFilter()"></div>'
+    +'<div><label class="f" for="rel-end">Até</label><input id="rel-end" type="date" value="'+esc(f.end||"")+'" onchange="relFilter()"></div>'
+    +sel("rel-just","Situação da justificativa",[["todas","Todas"],["pendente","Pendente"],["aprovada","Aprovada"],
+        ["reprovada","Reprovada"],["sem","Sem justificativa"]],f.just||"todas")
+    +sel("rel-status","Marcação",[["todos","Todas"],["presente","Presente"],["falta","Falta"],["atraso","Atraso"]],f.status||"todos")
+    +'</div><div class="row" style="margin-top:1rem">'
+    +'<button class="btn navy" onclick="reportCSV()">Exportar Excel / CSV</button>'
+    +'<button class="btn" onclick="reportPrintable()">Baixar relatório para PDF</button>'
+    +'<button class="btn ghost" onclick="filters.rel={};render()">Limpar filtros</button></div></section>'
+    +'<div class="grid g4" style="margin-bottom:1rem">'
+    +statCard(recs.length,"Registros no filtro")
+    +statCard(pres,"Presenças","green")+statCard(falt,"Faltas","red")
+    +statCard(freq===null?"—":freq+"%","Frequência ("+atr+" atrasos)")
+    +'</div>'
+    +'<section class="card"><h2>Registros</h2>'
+    +(recs.length? '<table><thead><tr><th>Data</th><th>Aluno</th><th>Turma</th><th>Professor</th><th>Marcação</th><th>Justificativa</th></tr></thead><tbody>'
+      +recs.slice(0,300).map(function(r){
+          return '<tr><td data-l="Data">'+fmtDate(r.date)+'</td><td data-l="Aluno">'+esc(r.aluno)+'</td>'
+            +'<td data-l="Turma">'+esc(r.turma)+'</td><td data-l="Professor">'+esc(r.teacher)+'</td>'
+            +'<td data-l="Marcação">'+statusBadge(r.status)+'</td>'
+            +'<td data-l="Justificativa">'+(r.status==="falta"?justBadge(r.justStatus):"—")+'</td></tr>';
+        }).join("")+'</tbody></table>'
+      +(recs.length>300?'<p class="muted small">Mostrando 300 de '+recs.length+' registros — a exportação leva todos.</p>':"")
+      :'<div class="empty">Nenhum registro para esses filtros.</div>')
+    +'</section>';
+}
+function relFilter(keepFocus){
+  filters.rel={aluno:val("rel-aluno"),turmaId:val("rel-turma"),teacherId:val("rel-teacher"),
+    start:val("rel-start"),end:val("rel-end"),just:val("rel-just"),status:val("rel-status")};
+  render();
+  if(keepFocus){ var e=document.getElementById("rel-aluno"); e.focus(); e.setSelectionRange(e.value.length,e.value.length); }
+}
+function reportCSV(){
+  var recs=reportRecords();
+  var rows=[["Data","Aluno","CPF","Matrícula","Turma","Disciplina","Professor","Marcação","Justificativa"]];
+  recs.forEach(function(r){
+    rows.push([fmtDate(r.date),r.aluno,r.cpf,r.matricula,r.turma,r.discipline,r.teacher,
+      statusName(r.status), r.status==="falta"?(r.justStatus?justName(r.justStatus):"Sem justificativa"):""]);
+  });
+  download("relatorio-frequencia-"+todayISO()+".csv",toCSV(rows),"text/csv;charset=utf-8");
+  audit("Relatório exportado",recs.length+" registros em CSV"); save();
+  toast("CSV exportado — abre no Excel.");
+}
+
+function reportPrintable(){
+  var recs=reportRecords();
+  var pres=recs.filter(function(r){return r.status==="presente";}).length;
+  var falt=recs.filter(function(r){return r.status==="falta";}).length;
+  var atr=recs.filter(function(r){return r.status==="atraso";}).length;
+  var freq=recs.length?Math.round((pres+atr)/recs.length*100):null;
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+    +'<title>Relatório de frequência – Jovens Aprendizes</title><style>'
+    +'body{font-family:Segoe UI,system-ui,Arial,sans-serif;margin:32px;color:#17242e}'
+    +'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #cbd6de;padding:6px 8px;text-align:left}'
+    +'th{background:#12304a;color:#fff}.hint{background:#fdf0d3;padding:10px 14px;border-radius:8px}'
+    +'@media print{.hint{display:none}body{margin:12px}}</style></head><body>'
+    +'<p class="hint">Para salvar em PDF: pressione <b>Ctrl+P</b> (ou Compartilhar &gt; Imprimir no celular) e escolha “Salvar como PDF”.</p>'
+    +'<h1>Relatório de frequência – Jovens Aprendizes</h1>'
+    +'<p>Gerado em '+new Date().toLocaleString("pt-BR")+' · '+recs.length+' registros · '
+    +pres+' presenças · '+falt+' faltas · '+atr+' atrasos'
+    +(freq!==null?' · frequência de '+freq+'%':'')+'</p>'
+    +'<table><thead><tr><th>Data</th><th>Aluno</th><th>Turma</th><th>Professor</th><th>Marcação</th><th>Justificativa</th></tr></thead><tbody>'
+    +recs.map(function(r){
+        return '<tr><td>'+fmtDate(r.date)+'</td><td>'+esc(r.aluno)+'</td><td>'+esc(r.turma)+'</td><td>'
+          +esc(r.teacher)+'</td><td>'+statusName(r.status)+'</td><td>'
+          +(r.status==="falta"?(r.justStatus?justName(r.justStatus):"Sem justificativa"):"—")+'</td></tr>';
+      }).join("")
+    +'</tbody></table></body></html>';
+  download("relatorio-frequencia-"+todayISO()+".html",html,"text/html;charset=utf-8");
+  audit("Relatório para PDF exportado",recs.length+" registros em HTML imprimível"); save();
+  toast("Relatório baixado: abra o arquivo e salve em PDF pela impressão.");
+}
+
+/* ============================ TELA INTEGRAÇÃO IOB ============================ */
+function iobOpts(){
+  var f=filters.iob||{};
+  return { start:f.start||"", end:f.end||"", turmaId:f.turmaId||"",
+    incluirNaoJustificadas:f.incNJ!==false, incluirJustificadas:!!f.incJ,
+    incluirAtrasos:f.incA!==false };
+}
+function vIob(){
+  var c=S.iob, f=filters.iob||(filters.iob={});
+  var now=new Date();
+  if(!f.start) f.start=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-01";
+  if(!f.end) f.end=todayISO();
+  function field(id,label,value,attrs,hint){
+    return '<div><label class="f" for="'+id+'">'+label+'</label>'
+      +'<input id="'+id+'" type="text" value="'+esc(value)+'" '+(attrs||"")+' oninput="iobConfigChange()">'
+      +(hint?'<p class="muted small">'+hint+'</p>':"")+'</div>';
+  }
+  return '<h1>Integração IOB</h1>'
+    +'<p class="muted">Gera o arquivo TXT de <b>importação de horas/valores</b> da IOB Folha a partir das faltas e atrasos, '
+    +'para o DP importar em <b>Módulos &gt; Pagamento mensal &gt; Importação &gt; Importação de horas/valores</b> '
+    +'(ajuda oficial da IOB, artigo 14924).</p>'
+    +'<div class="alert warn"><b>Antes do uso real:</b> as posições exatas do layout da IOB não são públicas. '
+    +'Confirme com o DP/IOB os códigos de evento, as horas por falta/atraso e o layout da linha. '
+    +'Faça uma importação de teste e confira o resultado na Folha antes de valer para o pagamento.</div>'
+    +'<section class="card"><h2>1 · Período e o que entra</h2><div class="grid g3">'
+    +'<div><label class="f" for="iob-start">De</label><input id="iob-start" type="date" value="'+f.start+'" onchange="iobFilterChange()"></div>'
+    +'<div><label class="f" for="iob-end">Até</label><input id="iob-end" type="date" value="'+f.end+'" onchange="iobFilterChange()"></div>'
+    +'<div><label class="f" for="iob-turma">Turma</label><select id="iob-turma" onchange="iobFilterChange()">'
+    +'<option value="">Todas</option>'
+    +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(f.turmaId===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
+    +'</select></div></div>'
+    +'<div class="row" style="margin-top:.8rem">'
+    +'<label class="check"><input type="checkbox" id="iob-inc-nj" '+(f.incNJ!==false?"checked":"")+' onchange="iobFilterChange()"> Faltas não justificadas</label>'
+    +'<label class="check"><input type="checkbox" id="iob-inc-j" '+(f.incJ?"checked":"")+' onchange="iobFilterChange()"> Faltas justificadas</label>'
+    +'<label class="check"><input type="checkbox" id="iob-inc-a" '+(f.incA!==false?"checked":"")+' onchange="iobFilterChange()"> Atrasos</label>'
+    +'</div></section>'
+    +'<section class="card"><h2>2 · Códigos de evento e horas (confirmar com o DP)</h2>'
+    +'<div class="grid g3">'
+    +field("iob-ev-nj","Evento — falta não justificada",c.eventoFaltaNaoJustificada,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
+    +field("iob-ev-j","Evento — falta justificada",c.eventoFaltaJustificada,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
+    +field("iob-ev-a","Evento — atraso",c.eventoAtraso,'inputmode="numeric" maxlength="5" placeholder="3 ou 5 dígitos"')
+    +'<div><label class="f" for="iob-modo">Lançar como</label><select id="iob-modo" onchange="iobConfigChange()">'
+    +'<option value="horas"'+(c.modo==="horas"?" selected":"")+'>Horas (HHHMM)</option>'
+    +'<option value="valor"'+(c.modo==="valor"?" selected":"")+'>Valor (até 10 dígitos)</option></select></div>'
+    +field("iob-h-falta","Horas por falta (HHHMM)",c.horasPorFalta,'inputmode="numeric" maxlength="5" placeholder="00400"',"Ex.: 00400 = 4h · 00230 = 2h30")
+    +field("iob-h-atraso","Horas por atraso (HHHMM)",c.horasPorAtraso,'inputmode="numeric" maxlength="5" placeholder="00100"')
+    +field("iob-v-falta","Valor por falta (se modo = valor)",c.valorPorFalta,'inputmode="numeric" maxlength="10"')
+    +field("iob-v-atraso","Valor por atraso (se modo = valor)",c.valorPorAtraso,'inputmode="numeric" maxlength="10"')
+    +'<div><label class="f" for="iob-ev-dig">Evento com</label><select id="iob-ev-dig" onchange="iobConfigChange()">'
+    +'<option value="3"'+(Number(c.eventoDigitos)===3?" selected":"")+'>3 dígitos</option>'
+    +'<option value="5"'+(Number(c.eventoDigitos)===5?" selected":"")+'>5 dígitos</option></select></div>'
+    +'</div>'
+    +'<p class="muted small">O código do funcionário (até 5 dígitos) e o vínculo (até 20 dígitos) de cada aluno '
+    +'ficam no cadastro do aluno, na aba Jovens Aprendizes.</p></section>'
+    +'<section class="card"><h2>3 · Layout da linha do TXT</h2>'
+    +'<label class="f" for="iob-template">Modelo da linha</label>'
+    +'<input id="iob-template" type="text" value="'+esc(c.template)+'" oninput="iobConfigChange()" '
+    +'style="font-family:ui-monospace,Consolas,monospace">'
+    +'<p class="muted small">Campos disponíveis: <code class="k">{codigo}</code> funcionário (5 dígitos, zeros à esquerda) · '
+    +'<code class="k">{evento}</code> · <code class="k">{horas}</code> HHHMM somadas no período · '
+    +'<code class="k">{valor}</code> (10 dígitos) · <code class="k">{vinculo}</code> · '
+    +'<code class="k">{cpf}</code> · <code class="k">{matricula}</code> · <code class="k">{nome}</code> · '
+    +'<code class="k">{turma}</code> · <code class="k">{tipo}</code> · <code class="k">{qtd}</code>. '
+    +'Se o layout usar separador, escreva <code class="k">|</code> entre os campos no modelo e escolha o separador abaixo.</p>'
+    +'<div class="grid g3">'
+    +'<div><label class="f" for="iob-sep">Separador (troca o | do modelo)</label><select id="iob-sep" onchange="iobConfigChange()">'
+    +'<option value=""'+(!c.separador?" selected":"")+'>Nenhum (posições fixas)</option>'
+    +'<option value=";"'+(c.separador===";"?" selected":"")+'>Ponto e vírgula (;)</option>'
+    +'<option value="tab"'+(c.separador==="tab"?" selected":"")+'>Tabulação</option></select></div>'
+    +'<div><label class="f" for="iob-vinc-pad">Preenchimento do vínculo</label><select id="iob-vinc-pad" onchange="iobConfigChange()">'
+    +'<option value="zeros"'+(c.vinculoPreenchimento==="zeros"?" selected":"")+'>Zeros à esquerda (20 dígitos)</option>'
+    +'<option value="espacos"'+(c.vinculoPreenchimento==="espacos"?" selected":"")+'>Espaços à direita (20 posições)</option>'
+    +'<option value="nenhum"'+(c.vinculoPreenchimento==="nenhum"?" selected":"")+'>Sem preenchimento</option></select></div>'
+    +field("iob-header","Linha de cabeçalho (opcional)",c.cabecalho,"","Deixe vazio se o layout não pedir.")
+    +'</div></section>'
+    +'<section class="card"><h2>4 · Prévia, conferência e download</h2>'
+    +'<div id="iob-checks"></div>'
+    +'<div id="iob-table"></div>'
+    +'<label class="f">Prévia do TXT</label><pre class="preview" id="iob-preview"></pre>'
+    +'<div class="row"><button class="btn primary" id="iob-dl" onclick="iobDownloadTxt()">Baixar TXT para a IOB</button>'
+    +'<button class="btn navy" onclick="iobDownloadCsv()">Baixar CSV de conferência</button>'
+    +'<button class="btn" onclick="iobCopy()">Copiar prévia</button></div>'
+    +'<p class="muted small">As horas são somadas por aluno e tipo de evento dentro do período. '
+    +'Confira o CSV com o DP antes de importar.</p></section>';
+}
+function iobFilterChange(){
+  filters.iob={start:val("iob-start"),end:val("iob-end"),turmaId:val("iob-turma"),
+    incNJ:document.getElementById("iob-inc-nj").checked,
+    incJ:document.getElementById("iob-inc-j").checked,
+    incA:document.getElementById("iob-inc-a").checked};
+  refreshIobPreview();
+}
+function iobConfigChange(){
+  S.iob={ eventoFaltaNaoJustificada:val("iob-ev-nj"), eventoFaltaJustificada:val("iob-ev-j"),
+    eventoAtraso:val("iob-ev-a"), modo:val("iob-modo"),
+    horasPorFalta:val("iob-h-falta"), horasPorAtraso:val("iob-h-atraso"),
+    valorPorFalta:val("iob-v-falta"), valorPorAtraso:val("iob-v-atraso"),
+    eventoDigitos:Number(val("iob-ev-dig")), template:val("iob-template"),
+    separador:val("iob-sep"), vinculoPreenchimento:val("iob-vinc-pad"),
+    cabecalho:val("iob-header") };
+  save(); refreshIobPreview();
+}
+function refreshIobPreview(){
+  var box=document.getElementById("iob-preview"); if(!box) return;
+  var records=buildIobRecords(iobOpts());
+  var v=validateIobRecords(records);
+  document.getElementById("iob-checks").innerHTML=
+    (v.errors.length?'<div class="alert err"><b>Corrija antes de baixar:</b><br>'+v.errors.map(esc).join("<br>")+'</div>':"")
+    +(v.warnings.length?'<div class="alert warn">'+v.warnings.map(esc).join("<br>")+'</div>':"")
+    +(!v.errors.length&&records.length?'<div class="alert ok">'+records.length+' lançamento(s) prontos para conferência.</div>':"");
+  document.getElementById("iob-table").innerHTML= records.length
+    ? '<table><thead><tr><th>Aluno</th><th>Tipo</th><th>Qtd.</th><th>Código</th><th>Evento</th><th>Horas</th><th>Vínculo</th></tr></thead><tbody>'
+      +records.map(function(r){ var f=iobFields(r);
+          return '<tr><td data-l="Aluno">'+esc(r.aluno)+'</td><td data-l="Tipo">'+esc(r.tipo)+'</td>'
+            +'<td data-l="Qtd.">'+r.qtd+'</td><td data-l="Código">'+esc(f.codigo)+'</td>'
+            +'<td data-l="Evento">'+esc(f.evento)+'</td><td data-l="Horas">'+f.horas+'</td>'
+            +'<td data-l="Vínculo">'+esc(r.vinculo||"—")+'</td></tr>'; }).join("")
+      +'</tbody></table>'
+    : "";
+  box.textContent=buildIobTxt(records)||"(sem lançamentos no período)";
+  var dl=document.getElementById("iob-dl");
+  if(dl) dl.disabled=!!v.errors.length||!records.length;
+}
+function iobDownloadTxt(){
+  var records=buildIobRecords(iobOpts());
+  var v=validateIobRecords(records);
+  if(v.errors.length||!records.length){ toast("Corrija os avisos da prévia antes de baixar."); return; }
+  var f=filters.iob||{};
+  download("iob-horas-valores-"+(f.start||"")+"-a-"+(f.end||"")+".txt",buildIobTxt(records),"text/plain;charset=utf-8");
+  audit("Exportação IOB (TXT)",records.length+" lançamentos · "+fmtDate(f.start)+" a "+fmtDate(f.end));
+  save(); toast("TXT baixado. Importe na IOB Folha e confira o resultado.");
+}
+function iobDownloadCsv(){
+  var records=buildIobRecords(iobOpts());
+  var rows=[["Aluno","CPF","Matrícula","Turma","Tipo","Quantidade","Datas","Código funcionário","Evento","Horas (HHHMM)","Vínculo"]];
+  records.forEach(function(r){ var f=iobFields(r);
+    rows.push([r.aluno,r.cpf,r.matricula,r.turma,r.tipo,r.qtd,
+      r.datas.map(fmtDate).join(", "),f.codigo,f.evento,f.horas,r.vinculo]); });
+  download("iob-conferencia-"+todayISO()+".csv",toCSV(rows),"text/csv;charset=utf-8");
+  audit("Exportação IOB (CSV de conferência)",records.length+" lançamentos"); save();
+}
+function iobCopy(){
+  var txt=document.getElementById("iob-preview").textContent;
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(txt).then(function(){toast("Prévia copiada.");},
+      function(){toast("Não foi possível copiar automaticamente.");});
+  else toast("Cópia automática indisponível neste navegador.");
+}
+
+/* ============================ AUDITORIA ============================ */
+function vAuditoria(){
+  var busca=(filters.auditBusca||"").toLowerCase();
+  var list=S.audit.filter(function(x){
+    return !busca || (x.action+" "+x.detail+" "+x.user).toLowerCase().indexOf(busca)>=0;
+  }).slice(0,300);
+  return '<h1>Histórico e auditoria</h1>'
+    +'<p class="muted">Chamadas, edições, análises de justificativas e cadastros ficam registrados aqui. '
+    +'Registros não são apagados pela interface.</p>'
+    +'<p style="margin:.6rem 0 1rem"><input type="search" style="max-width:320px" placeholder="Buscar na auditoria…" '
+    +'value="'+esc(filters.auditBusca||"")+'" oninput="filters.auditBusca=this.value;render();'
+    +'var e=document.querySelector(\'input[type=search]\');e.focus();e.setSelectionRange(e.value.length,e.value.length)"></p>'
+    +(list.length? '<section class="card"><table><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Detalhe</th></tr></thead><tbody>'
+      +list.map(function(x){
+          return '<tr><td data-l="Quando">'+fmtDateTime(x.at)+'</td><td data-l="Quem">'+esc(x.user)+'</td>'
+            +'<td data-l="Ação"><b>'+esc(x.action)+'</b></td><td data-l="Detalhe">'+esc(x.detail)+'</td></tr>';
+        }).join("")+'</tbody></table></section>'
+      :'<div class="empty">Nenhum registro na auditoria.</div>');
+}
+
+/* ============================ INÍCIO ============================ */
+render();
+</script>
+</body>
+</html>
