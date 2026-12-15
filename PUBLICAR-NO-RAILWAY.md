@@ -19,7 +19,7 @@ Não há dependências para instalar.
 
    | Nome | Valor |
    |---|---|
-   | `GOOGLE_CLIENT_ID` | `836001076091-tgok9hot9u1tolip4c5pogi7i7leo55o.apps.googleusercontent.com` |
+   | `GOOGLE_CLIENT_ID` | `694608370040-8csnkg660c3093nvub43mv2c9o3p9k74.apps.googleusercontent.com` |
 
    A porta (`PORT`) o Railway define sozinho, então não crie essa variável.
 4. Em **Settings → Networking**, clique em **Generate Domain** (ou ligue um domínio próprio, ex.: `frequencia.acmrio.org.br`).
