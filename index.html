@@ -255,7 +255,8 @@ var GOOGLE_CLIENT_ID = "" /*__GOOGLE_CLIENT_ID__*/;
 /* ============================ ESTADO ============================ */
 function emptyState(){
   return { users:[], turmas:[], alunos:[], chamadas:[], justificativas:[],
-           atendimentos:[], audit:[], googleClientId:"", calendario:defaultCalendarioCurso() };
+           atendimentos:[], audit:[], googleClientId:"", calendario:defaultCalendarioCurso(),
+           importacoes:[] };
 }
 /* Calendário do curso (vale para todos os jovens). Os recessos e inícios de
    ano letivo abaixo vêm do modelo "Calendário de Aprendizagem" da ACM-RJ e
@@ -331,7 +332,13 @@ function download(name,content,type){
   var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
   document.body.appendChild(a); a.click(); setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},400);
 }
-function csvCell(v){ v=String(v==null?"":v); return /[";\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
+/* Célula de CSV: neutraliza fórmulas (= + - @ no início) para o Excel não executar
+   nada vindo de cadastro ou importação, e põe aspas quando precisa. */
+function csvCell(v){
+  v=String(v==null?"":v);
+  if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
+  return /[";\n\r]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v;
+}
 function toCSV(rows){ return "\ufeff"+rows.map(function(r){return r.map(csvCell).join(";");}).join("\r\n"); }
 
 /* ============================ CÁLCULOS ============================ */
@@ -765,10 +772,17 @@ function vChamada(){
   var existing=S.chamadas.find(function(c){return c.turmaId===turma.id && c.date===callDraft.date;});
   if(!callDraft.records){
     callDraft.records={};
-    alunos.forEach(function(a){ callDraft.records[a.id]=(existing&&existing.records[a.id])||"presente"; });
+    /* Chamada nova: todos começam presentes. Chamada já salva: só quem estava
+       nela vem marcado — quem entrou na turma depois fica sem marcação, para
+       não ganhar presença retroativa sem ninguém marcar. */
+    alunos.forEach(function(a){
+      if(existing&&existing.records&&existing.records[a.id]) callDraft.records[a.id]=existing.records[a.id];
+    });
   }
-  var counts={presente:0,falta:0,atraso:0};
-  alunos.forEach(function(a){ counts[callDraft.records[a.id]||"presente"]++; });
+  /* chamada ainda não salva: quem está na turma (inclusive quem entrou agora) começa presente */
+  if(!existing) alunos.forEach(function(a){ if(!callDraft.records[a.id]) callDraft.records[a.id]="presente"; });
+  var counts={presente:0,falta:0,atraso:0}, semMarca=0;
+  alunos.forEach(function(a){ var st=callDraft.records[a.id]; if(st) counts[st]++; else semMarca++; });
   var hist=S.chamadas.filter(function(c){return c.turmaId===turma.id;})
     .sort(function(a,b){return a.date<b.date?1:-1;}).slice(0,10);
   return '<h1>Chamada</h1><p class="muted">Marque presença, falta ou atraso e salve. '
@@ -779,16 +793,18 @@ function vChamada(){
     +'</select></div>'
     +'<div><label class="f" for="c-date">Data da aula</label><input id="c-date" type="date" value="'+callDraft.date+'" onchange="callChange()"></div>'
     +'<div><label class="f">Resumo</label><p style="margin:.4rem 0"><span class="badge b-green">'+counts.presente+' presentes</span> '
-    +'<span class="badge b-red">'+counts.falta+' faltas</span> <span class="badge b-amber">'+counts.atraso+' atrasos</span></p></div>'
+    +'<span class="badge b-red">'+counts.falta+' faltas</span> <span class="badge b-amber">'+counts.atraso+' atrasos</span>'
+    +(semMarca?' <span class="badge b-gray">'+semMarca+' sem marcação</span>':"")+'</p></div>'
     +'</div>'
     +(existing?'<div class="alert warn">Já existe chamada desta turma em '+fmtDate(callDraft.date)
         +' (registrada por '+esc((userById(existing.teacherId)||{}).name||"—")+' em '+fmtDateTime(existing.createdAt)
         +'). Salvar vai <b>editar</b> essa chamada; a alteração fica na auditoria.</div>':"")
     +(alunos.length? alunos.map(function(a){
-        var st=callDraft.records[a.id]||"presente";
+        var st=callDraft.records[a.id]||"";
         function seg(v,label,cls){ return '<button type="button" class="'+(st===v?cls:"")+'" aria-pressed="'+(st===v)+'" onclick="callMark(\''+a.id+'\',\''+v+'\')">'+label+'</button>'; }
         return '<div class="callrow"><div><b>'+esc(a.name)+'</b>'
           +(a.matricula?' <span class="muted small">mat. '+esc(a.matricula)+'</span>':"")
+          +(!st?' <span class="badge b-gray">não estava nesta chamada — marque só se for o caso</span>':"")
           +'<br><span class="small muted">frequência '+((alunoStats(a.id).frequencia===null)?"—":alunoStats(a.id).frequencia+"%")+'</span></div>'
           +'<div class="seg" role="group" aria-label="Marcação de '+esc(a.name)+'">'
           +seg("presente","Presente","on-p")+seg("falta","Falta","on-f")+seg("atraso","Atraso","on-a")
@@ -819,17 +835,32 @@ function callChange(){
 }
 function callOpen(date){ callDraft.records=null; callDraft.date=date; render(); window.scrollTo(0,0); }
 function callMark(alunoId,st){ callDraft.records[alunoId]=st; render(); }
-function callAll(st){ Object.keys(callDraft.records||{}).forEach(function(k){callDraft.records[k]=st;}); render(); }
+function callAll(st){
+  if(!callDraft.records) callDraft.records={};
+  var existing=S.chamadas.find(function(c){return c.turmaId===callDraft.turmaId && c.date===callDraft.date;});
+  /* em chamada já salva, só muda quem já está nela (quem não estava se marca um a um) */
+  S.alunos.filter(function(a){return a.turmaId===callDraft.turmaId && a.status!=="inativo";})
+    .forEach(function(a){ if(!existing||callDraft.records[a.id]) callDraft.records[a.id]=st; });
+  render();
+}
 function callSave(){
   var turma=turmaById(callDraft.turmaId), u=me();
   var existing=S.chamadas.find(function(c){return c.turmaId===turma.id && c.date===callDraft.date;});
+  /* grava só marcações de alunos que ainda existem */
+  var recs={};
+  Object.keys(callDraft.records||{}).forEach(function(id){ if(alunoById(id)&&callDraft.records[id]) recs[id]=callDraft.records[id]; });
+  callDraft.records=recs;
   if(existing){
     var changes=[];
     Object.keys(callDraft.records).forEach(function(id){
+      var nome=(alunoById(id)||{}).name||id;
       if(existing.records[id] && existing.records[id]!==callDraft.records[id])
-        changes.push(((alunoById(id)||{}).name||id)+": "+statusName(existing.records[id])+" → "+statusName(callDraft.records[id]));
+        changes.push(nome+": "+statusName(existing.records[id])+" → "+statusName(callDraft.records[id]));
+      else if(!existing.records[id])
+        changes.push(nome+": incluído como "+statusName(callDraft.records[id]));
     });
-    existing.records=Object.assign({},callDraft.records);
+    /* mantém as marcações de quem saiu da turma ou ficou inativo depois */
+    existing.records=Object.assign({},existing.records,callDraft.records);
     existing.updatedAt=Date.now();
     audit("Chamada editada","Turma "+turma.name+" · "+fmtDate(callDraft.date)+(changes.length?" · "+changes.join("; "):" · sem mudanças de marcação"));
     toast("Chamada atualizada.");
@@ -1048,8 +1079,10 @@ function vAlunos(){
     +'<option value="todas">Todas as turmas</option>'
     +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(turmaF===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
     +'</select></div>'
-    +(can("admin","assistente")?'<button class="btn primary" onclick="alunoForm()">Novo aluno</button>':"")
+    +(can("admin","assistente")?'<div class="row"><button class="btn" onclick="pactoImportForm()">Importar do Pacto</button>'
+      +'<button class="btn primary" onclick="alunoForm()">Novo aluno</button></div>':"")
     +'</div>'
+    +(can("admin","assistente")?pactoImportacoesCard():"")
     +(list.length? '<section class="card"><table><thead><tr><th>Nome</th><th>CPF / matrícula</th><th>Turma</th><th>Curso</th><th>Situação</th><th>Frequência</th><th>Faltas</th><th></th></tr></thead><tbody>'
       +list.map(function(a){
           var st=alunoStats(a.id), t=turmaById(a.turmaId);
@@ -1098,8 +1131,10 @@ function alunoForm(id){
 }
 function alunoSave(ev,id){
   ev.preventDefault();
-  var cpf=val("al-cpf"), mat=val("al-mat");
-  var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(mat&&x.matricula===mat));});
+  var cpf=val("al-cpf"), mat=val("al-mat").replace(/\s+/g,"");
+  /* matrícula só é checada quando mudou (cadastros antigos com matrículas equivalentes continuam editáveis) */
+  var matAntes=id?normMat((alunoById(id)||{}).matricula):null, checaMat=mat&&normMat(mat)!==matAntes;
+  var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(checaMat&&normMat(x.matricula)===normMat(mat)));});
   if(dup){ toast("Já existe aluno com esse CPF ou matrícula: "+dup.name); return false; }
   if(val("al-entry")&&val("al-end")&&val("al-end")<val("al-entry")){ toast("O término do contrato precisa ser depois do início."); return false; }
   var cTeo=diasContrato(val("al-c-teo")), cPra=diasContrato(val("al-c-pra"));
@@ -1118,6 +1153,315 @@ function alunoSave(ev,id){
   save(); closeModal(); render(); toast("Aluno salvo.");
   return false;
 }
+/* ---- importação de jovens do Pacto ----
+   O sistema não fala direto com o Pacto (os dados ficam neste navegador).
+   A importação lê um arquivo com os clientes do Pacto:
+   - JSON: {origem,unidade,plano,extraidoEm,clientes:[{matricula,nome,...}]}
+     (gerado a partir da conexão do Pacto) ou uma lista [{matricula,nome}];
+   - CSV exportado do Pacto/Excel (UTF-8 ou Windows-1252), com as colunas
+     "Matrícula" e "Nome" (separador ; , ou tabulação).
+   Tudo é decidido UMA vez (pactoPlano), sobre o cadastro como estava antes, e
+   a prévia mostra exatamente o que o botão Importar vai fazer:
+   - casa pela matrícula; sem matrícula, pelo nome (só com aluno ativo e único);
+   - homônimos, inativos e matrículas diferentes viram "confira à mão";
+   - quem já existe não perde nada: só completa matrícula e origem.
+   Cada importação fica em S.importacoes e pode ser desfeita (remove só os
+   jovens novos que ainda não têm chamada, justificativa nem atendimento). */
+var pactoDraft=null;
+var PACTO_CONFIRMA_ACIMA=100;
+function normMat(v){ return String(v==null?"":v).replace(/\s+/g,"").replace(/^0+(?=\d)/,""); }
+function limpaMat(v){ return String(v==null?"":v).replace(/\s+/g,"").replace(/[^0-9A-Za-z.\/_-]/g,"").replace(/^[-+=@]+/,"").slice(0,30); }
+function limpaNome(v){ return String(v==null?"":v).replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().replace(/^[=+\-@]+/,"").trim().slice(0,150); }
+function normNome(s){ return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim(); }
+/* "MARIA DOS SANTOS" → "Maria dos Santos"; "JOÃO PAULO II" → "João Paulo II" */
+function nomeProprio(s){
+  var minus=["de","da","do","das","dos","e","di","du","del"];
+  return String(s||"").toLocaleLowerCase("pt-BR").split(" ").filter(Boolean).map(function(w,i){
+    if(i>0&&minus.indexOf(w)>=0) return w;
+    if(i>0&&/^(i{2,3}|iv|vi{1,3}|ix)$/.test(w)) return w.toUpperCase();
+    return w.replace(/(^|['’-])(\S)/g,function(m,p,c){ return p+c.toLocaleUpperCase("pt-BR"); });
+  }).join(" ");
+}
+function pactoImportForm(){
+  pactoDraft=null;
+  openModal('<h2>Importar jovens do Pacto</h2>'
+    +'<p class="muted small">Escolha o arquivo com os jovens puxados do Pacto (JSON gerado pela conexão do Pacto) '
+    +'ou o CSV exportado do Pacto com as colunas <b>Matrícula</b> e <b>Nome</b>. '
+    +'Quem já estiver cadastrado não é duplicado nem tem dados apagados, e a importação pode ser desfeita depois.</p>'
+    +'<label class="f" for="pi-file">Arquivo (.json ou .csv)</label>'
+    +'<input id="pi-file" type="file" accept=".json,.csv,.txt,application/json,text/csv" onchange="pactoImportRead()">'
+    +'<label class="f" for="pi-turma">Turma para os jovens novos</label><select id="pi-turma">'
+    +'<option value="">Sem turma (escolher depois)</option>'
+    +S.turmas.map(function(t){return '<option value="'+t.id+'">'+esc(t.name)+'</option>';}).join("")+'</select>'
+    +'<div id="pi-preview" style="margin-top:.8rem"></div>'
+    +'<div class="row" style="margin-top:1rem"><button class="btn primary" id="pi-ok" disabled onclick="pactoImportConfirm()">Importar</button>'
+    +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div>');
+}
+/* UTF-8 quando o arquivo é UTF-8 válido; senão Windows-1252 (CSV do Excel em português). */
+function decodeArquivo(buf){
+  var bytes=new Uint8Array(buf);
+  try{ return new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+  catch(e){ return new TextDecoder("windows-1252").decode(bytes); }
+}
+function pactoImportRead(){
+  var f=document.getElementById("pi-file").files[0], box=document.getElementById("pi-preview");
+  pactoDraft=null; document.getElementById("pi-ok").disabled=true;
+  if(!f){ box.innerHTML=""; return; }
+  if(f.size>2*1024*1024){ box.innerHTML='<div class="alert err">Arquivo grande demais (máx. 2 MB).</div>'; return; }
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var txt=decodeArquivo(r.result);
+      if(txt.indexOf("�")>=0) throw new Error("O arquivo tem caracteres ilegíveis. Salve de novo como CSV UTF-8 e tente outra vez.");
+      pactoDraft=pactoParse(txt,f.name);
+    }catch(e){ pactoDraft=null; box.innerHTML='<div class="alert err">'+esc(e.message||"Não foi possível ler o arquivo.")+'</div>'; return; }
+    pactoImportPreview();
+  };
+  r.onerror=function(){ box.innerHTML='<div class="alert err">Não foi possível ler o arquivo.</div>'; };
+  r.readAsArrayBuffer(f);
+}
+/* Devolve {meta:{sistema,unidade,plano,extraidoEm}, clientes:[{matricula,nome}], avisos:[]} ou lança Error. */
+function pactoParse(txt,fileName){
+  txt=String(txt||"").replace(/^﻿/,"");
+  var meta={sistema:"Pacto",unidade:"",plano:"",extraidoEm:""}, avisos=[], lista;
+  var t=txt.trim();
+  if(t.charAt(0)==="{"||t.charAt(0)==="["){
+    var d;
+    try{ d=JSON.parse(t); }catch(e){ throw new Error("O arquivo JSON está com formato inválido."); }
+    lista=Array.isArray(d)?d:(d&&Array.isArray(d.clientes)?d.clientes:null);
+    if(!lista) throw new Error("O JSON não tem a lista \"clientes\".");
+    if(!Array.isArray(d)){
+      meta.unidade=limpaNome(d.unidade).slice(0,80); meta.plano=limpaNome(d.plano).slice(0,80);
+      meta.extraidoEm=isoOk(d.extraidoEm)?d.extraidoEm:"";
+      if(d.origem) meta.sistema=limpaNome(d.origem).slice(0,40)||"Pacto";
+    }
+    lista=lista.map(function(c){ c=(c&&typeof c==="object")?c:{}; return {matricula:c.matricula,nome:c.nome!=null?c.nome:c.name}; });
+  }else{
+    var csv=pactoParseCsv(t);
+    lista=csv.rows;
+    if(!csv.temMatricula) avisos.push("O CSV não tem coluna de matrícula: os jovens serão comparados só pelo nome.");
+  }
+  if(lista.length>2000) throw new Error("O arquivo tem mais de 2000 linhas — confira se é o arquivo certo.");
+  /* limpeza e duplicados dentro do próprio arquivo */
+  var comMat=[], semMat=[], vistosMat={}, vistosNome={}, matRuim={};
+  lista.forEach(function(c){
+    var mat=limpaMat(c.matricula), nome=limpaNome(c.nome);
+    if(!nome) return;
+    if(mat){
+      var k=normMat(mat);
+      if(vistosMat[k]){ if(normNome(vistosMat[k])!==normNome(nome)) (matRuim[k]=matRuim[k]||[vistosMat[k]]).push(nome); return; }
+      vistosMat[k]=nome; comMat.push({matricula:mat,nome:nome});
+    }
+    else{ var n=normNome(nome); if(vistosNome[n]) return; vistosNome[n]=1; semMat.push({matricula:"",nome:nome}); }
+  });
+  /* mesma matrícula com nomes diferentes: não importa nenhuma dessas linhas e avisa */
+  Object.keys(matRuim).forEach(function(k){
+    avisos.push("A matrícula "+k+" aparece com nomes diferentes ("+matRuim[k].join(", ")+"): essas linhas não serão importadas — confira o arquivo.");
+  });
+  comMat=comMat.filter(function(c){ return !matRuim[normMat(c.matricula)]; });
+  /* sem matrícula + com matrícula e o mesmo nome = a mesma pessoa: fica a linha com matrícula */
+  var nomesComMat={}; comMat.forEach(function(c){ nomesComMat[normNome(c.nome)]=1; });
+  var clientes=comMat.concat(semMat.filter(function(c){ return !nomesComMat[normNome(c.nome)]; }));
+  if(!clientes.length) throw new Error("Nenhum jovem com nome encontrado no arquivo"+(fileName?" "+fileName:"")+".");
+  return {meta:meta,clientes:clientes,avisos:avisos};
+}
+/* CSV lido caractere a caractere (aspas podem conter ; , e quebras de linha). */
+function pactoParseCsv(t){
+  var primeira=t.split(/\r?\n/)[0]||"";
+  var conta=function(ch){ return primeira.split(ch).length-1; };
+  var sep=conta("\t")>Math.max(conta(";"),conta(","))?"\t":(conta(";")>=conta(",")?";":",");
+  var rows=[], row=[], cur="", q=false;
+  for(var i=0;i<t.length;i++){
+    var ch=t.charAt(i);
+    if(q){ if(ch==='"'){ if(t.charAt(i+1)==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===sep){ row.push(cur); cur=""; }
+    else if(ch==="\n"||ch==="\r"){ if(ch==="\r"&&t.charAt(i+1)==="\n") i++; row.push(cur); rows.push(row); row=[]; cur=""; }
+    else cur+=ch;
+  }
+  if(cur!==""||row.length){ row.push(cur); rows.push(row); }
+  rows=rows.map(function(r){ return r.map(function(x){ return x.trim(); }); })
+           .filter(function(r){ return r.some(function(x){ return x!==""; }); });
+  if(rows.length<2) throw new Error("O CSV precisa de uma linha de cabeçalho e pelo menos um jovem.");
+  var head=rows[0].map(normNome);
+  var EXATOS=["nome","nome do cliente","nome completo","nome do aluno","cliente","aluno"];
+  var iN=-1;
+  for(var e=0;e<EXATOS.length&&iN<0;e++) iN=head.indexOf(EXATOS[e]);
+  if(iN<0){
+    var cand=[];
+    head.forEach(function(h,idx){
+      if(h.indexOf("nome")===0 && !/responsavel|mae|pai|social|empresa|fantasia|contato|consultor|professor|plano|unidade/.test(h)) cand.push(idx);
+    });
+    if(cand.length>1) throw new Error("O CSV tem mais de uma coluna que parece ser o nome ("+cand.map(function(x){return rows[0][x];}).join(", ")+"). Deixe só a coluna \"Nome\" do jovem.");
+    if(cand.length===1) iN=cand[0];
+  }
+  if(iN<0) throw new Error("O CSV precisa de uma coluna \"Nome\" no cabeçalho.");
+  var iM=head.indexOf("matricula");
+  if(iM<0){
+    var candM=[];
+    head.forEach(function(h,idx){
+      if(h.indexOf("matric")>=0 && !/data|situacao|status|tipo|responsavel|plano|vencimento|inicio|fim/.test(h)) candM.push(idx);
+    });
+    if(candM.length>1) throw new Error("O CSV tem mais de uma coluna que parece ser a matrícula ("+candM.map(function(x){return rows[0][x];}).join(", ")+"). Deixe só a coluna \"Matrícula\".");
+    iM=candM.length?candM[0]:-1;
+  }
+  return {temMatricula:iM>=0, rows:rows.slice(1).map(function(c){ return {matricula:iM>=0?c[iM]:"",nome:c[iN]}; })};
+}
+/* Decide o que fazer com cada cliente, olhando o cadastro como está agora
+   (antes de importar). acao: novo | completar | existe | conflito. */
+function pactoPlano(clientes){
+  var porMat={}, porNome={};
+  S.alunos.forEach(function(a){
+    var m=normMat(a.matricula); if(m) (porMat[m]=porMat[m]||[]).push(a);
+    var n=normNome(a.name); (porNome[n]=porNome[n]||[]).push(a);
+  });
+  var plano=clientes.map(function(c){
+    var m=normMat(c.matricula);
+    if(m&&porMat[m]) return {c:c,acao:"existe",aluno:porMat[m][0]};
+    var homs=porNome[normNome(c.nome)]||[];
+    if(!homs.length) return {c:c,acao:"novo"};
+    if(homs.length>1) return {c:c,acao:"conflito",motivo:"Há "+homs.length+" jovens com esse nome no sistema — confira à mão"};
+    var a=homs[0];
+    if(m&&normMat(a.matricula)) return {c:c,acao:"conflito",aluno:a,motivo:"Mesmo nome com outra matrícula no sistema ("+a.matricula+") — confira à mão"};
+    if(a.status==="inativo") return {c:c,acao:"conflito",aluno:a,motivo:"Mesmo nome de um jovem inativo — confira à mão"};
+    return m ? {c:c,acao:"completar",aluno:a} : {c:c,acao:"existe",aluno:a};
+  });
+  var usos={};
+  plano.forEach(function(p){ if(p.acao==="completar") usos[p.aluno.id]=(usos[p.aluno.id]||0)+1; });
+  plano.forEach(function(p){
+    if(p.acao==="completar"&&usos[p.aluno.id]>1){ p.acao="conflito"; p.motivo="Mais de um jovem do arquivo com esse nome — confira à mão"; }
+  });
+  return plano;
+}
+function pactoDescAluno(a){
+  var t=turmaById(a.turmaId);
+  return (a.status==="inativo"?"inativo":"ativo")+(t?" · "+t.name:" · sem turma");
+}
+function pactoImportPreview(){
+  var box=document.getElementById("pi-preview"), ok=document.getElementById("pi-ok");
+  if(!box||!pactoDraft) return;
+  pactoDraft.plano=pactoPlano(pactoDraft.clientes);
+  var n={novo:0,completar:0,existe:0,conflito:0};
+  var linhas=pactoDraft.plano.map(function(p){
+    n[p.acao]++;
+    var sit={novo:'<span class="badge b-green">Novo</span>',
+      completar:'<span class="badge b-blue">Já cadastrado — completa a matrícula</span>',
+      existe:'<span class="badge b-gray">Já cadastrado</span>',
+      conflito:'<span class="badge b-amber">Não importa</span>'}[p.acao];
+    var info=p.aluno?'<br><span class="muted small">no sistema: '+esc(p.aluno.name)+' ('+esc(pactoDescAluno(p.aluno))+')</span>':"";
+    if(p.motivo) info+='<br><span class="small" style="color:var(--amber)">'+esc(p.motivo)+'</span>';
+    return '<tr><td data-l="Nome">'+esc(nomeProprio(p.c.nome))+info+'</td>'
+      +'<td data-l="Matrícula">'+esc(p.c.matricula||"—")+'</td><td data-l="No sistema">'+sit+'</td></tr>';
+  }).join("");
+  var md=pactoDraft.meta, total=n.novo+n.completar;
+  box.innerHTML='<p class="small"><b>'+pactoDraft.clientes.length+'</b> jovem(ns) no arquivo'
+    +(md.plano||md.unidade?' · '+esc([md.plano,md.unidade].filter(Boolean).join(" · ")):"")
+    +(md.extraidoEm?' · puxado do Pacto em '+fmtDate(md.extraidoEm):"")+'.</p>'
+    +(pactoDraft.avisos.length?'<div class="alert warn">'+pactoDraft.avisos.map(esc).join("<br>")+'</div>':"")
+    +'<table><thead><tr><th>Nome</th><th>Matrícula</th><th>No sistema</th></tr></thead><tbody>'+linhas+'</tbody></table>'
+    +'<p class="muted small">'+n.novo+' novo(s) · '+n.completar+' para completar · '+n.existe+' já cadastrado(s)'
+    +(n.conflito?' · '+n.conflito+' para conferir à mão (não serão importados)':"")+'. '
+    +'O Pacto não traz CPF nem datas do contrato: complete no cadastro de cada jovem.</p>';
+  ok.disabled=!total;
+  ok.textContent=total?"Importar "+total+" jovem(ns)":"Nada novo para importar";
+}
+function pactoImportConfirm(){
+  if(!pactoDraft||!pactoDraft.plano) return;
+  var plano=pactoDraft.plano, md=pactoDraft.meta, turmaId=val("pi-turma"), hoje=todayISO();
+  var novosQtd=plano.filter(function(p){return p.acao==="novo";}).length;
+  if(novosQtd>PACTO_CONFIRMA_ACIMA && !confirm("Você vai incluir "+novosQtd+" jovens de uma vez. Confira se é o arquivo certo (só os jovens aprendizes). Continuar?")) return;
+  var imp={id:uid(),em:hoje,por:(me()||{}).name||"—",sistema:md.sistema||"Pacto",unidade:md.unidade,plano:md.plano,novos:[],completados:[],marcas:{}};
+  var origem={sistema:imp.sistema,unidade:md.unidade,plano:md.plano,importadoEm:hoje,importId:imp.id};
+  plano.forEach(function(p){
+    if(p.acao==="novo"){
+      var a={id:uid(),name:nomeProprio(p.c.nome),cpf:"",matricula:p.c.matricula,turmaId:turmaId,course:"",
+        empresa:"",entryDate:"",endDate:"",status:"ativo",contact:"",origem:Object.assign({},origem)};
+      S.alunos.push(a); imp.novos.push(a.id); imp.marcas[a.id]=marcaAluno(a);
+    }else if(p.acao==="completar"){
+      imp.completados.push({alunoId:p.aluno.id,matricula:p.c.matricula,matriculaAntes:p.aluno.matricula||"",origemAntes:p.aluno.origem||null});
+      p.aluno.matricula=p.c.matricula;
+      if(!p.aluno.origem) p.aluno.origem=Object.assign({},origem);
+    }
+  });
+  if(!Array.isArray(S.importacoes)) S.importacoes=[];
+  if(imp.novos.length||imp.completados.length){ S.importacoes.unshift(imp); S.importacoes=S.importacoes.slice(0,20); }
+  var conf=plano.filter(function(p){return p.acao==="conflito";}).length;
+  audit("Importação do Pacto",imp.novos.length+" jovem(ns) novo(s), "+imp.completados.length+" completado(s)"
+    +(conf?", "+conf+" para conferir à mão":"")+(md.plano||md.unidade?" · "+[md.plano,md.unidade].filter(Boolean).join(" · "):""));
+  pactoDraft=null; save(); closeModal(); render();
+  toast(imp.novos.length+" jovem(ns) importado(s)"+(imp.completados.length?", "+imp.completados.length+" completado(s)":"")
+    +". Complete CPF, turma e datas do contrato.");
+}
+function temHistoricoAluno(id){
+  var a=alunoById(id);
+  return S.chamadas.some(function(c){return c.records&&c.records[id];})
+    || S.justificativas.some(function(j){return j.alunoId===id;})
+    || S.atendimentos.some(function(x){return x.alunoId===id;})
+    || !!(a&&a.licencas&&a.licencas.length);
+}
+/* "Impressão digital" do cadastro: se mudou depois da importação, o desfazer não apaga. */
+function marcaAluno(a){
+  return JSON.stringify(["name","cpf","matricula","turmaId","course","empresa","entryDate","endDate","status","contact",
+    "contratoTeoricas","contratoPraticas","licencas"].map(function(k){ return a[k]==null?"":a[k]; }));
+}
+function pactoImportacoesCard(){
+  var list=(S.importacoes||[]);
+  if(!list.length) return "";
+  return '<details class="card"'+(filters.importAberto?" open":"")+' ontoggle="filters.importAberto=this.open">'
+    +'<summary><b>Importações do Pacto</b> <span class="muted small">— '+list.length+' recente(s); dá para desfazer</span></summary>'
+    +'<table style="margin-top:.6rem"><thead><tr><th>Data</th><th>Origem</th><th>Novos</th><th>Completados</th><th>Por</th><th></th></tr></thead><tbody>'
+    +list.map(function(imp){
+        return '<tr><td data-l="Data">'+fmtDate(imp.em)+'</td>'
+          +'<td data-l="Origem">'+esc([imp.sistema,imp.plano,imp.unidade].filter(Boolean).join(" · "))+'</td>'
+          +'<td data-l="Novos">'+imp.novos.length+'</td><td data-l="Completados">'+imp.completados.length+'</td>'
+          +'<td data-l="Por">'+esc(imp.por||"—")+'</td>'
+          +'<td class="act"><button class="btn sm" onclick="pactoDesfazer(\''+imp.id+'\')">Desfazer</button></td></tr>';
+      }).join("")+'</tbody></table></details>';
+}
+function pactoDesfazer(id){
+  var imp=(S.importacoes||[]).find(function(x){return x.id===id;}); if(!imp) return;
+  var marcas=imp.marcas||{};
+  var existentes=imp.novos.filter(function(aid){ return !!alunoById(aid); });
+  /* só sai quem continua exatamente como foi importado e sem histórico */
+  var remover=existentes.filter(function(aid){
+    var a=alunoById(aid);
+    return !temHistoricoAluno(aid) && marcas[aid]!==undefined && marcas[aid]===marcaAluno(a);
+  });
+  var ficam=existentes.length-remover.length;
+  var compVivos=imp.completados.filter(function(c){ return !!alunoById(c.alunoId); });
+  var voltar=compVivos.filter(function(c){ return alunoById(c.alunoId).matricula===c.matricula; });
+  var mudados=compVivos.length-voltar.length;
+  if(!remover.length&&!voltar.length){
+    if(!confirm("Nada para desfazer nesta importação de "+fmtDate(imp.em)+": "
+      +(ficam?ficam+" jovem(ns) já foram editados ou têm histórico. ":"")
+      +(mudados?mudados+" matrícula(s) completada(s) já foram alteradas à mão. ":"")
+      +"Tirar a importação da lista?")) return;
+  }else if(!confirm("Desfazer a importação do Pacto de "+fmtDate(imp.em)+"?\n\n"
+    +(remover.length?"• Remove "+remover.length+" jovem(ns) incluído(s) por ela e que continuam do jeito que vieram (sem edição, chamada, justificativa, atendimento nem licença).":"")
+    +(ficam?"\n• "+ficam+" jovem(ns) editado(s) depois ou com histórico continuam cadastrados.":"")
+    +(voltar.length?"\n• Desfaz "+voltar.length+" matrícula(s) completada(s).":"")
+    +(mudados?"\n• "+mudados+" matrícula(s) completada(s) e depois alterada(s) à mão ficam como estão.":"")
+    +"\n\nIsso não pode ser desfeito.")) return;
+  S.alunos=S.alunos.filter(function(a){ return remover.indexOf(a.id)<0; });
+  voltar.forEach(function(c){ alunoById(c.alunoId).matricula=c.matriculaAntes; });
+  compVivos.forEach(function(c){
+    var a=alunoById(c.alunoId);
+    if(c.origemAntes) a.origem=c.origemAntes; else if(a.origem&&a.origem.importId===imp.id) delete a.origem;
+  });
+  /* não deixa referência a aluno removido em outras importações nem no rascunho da chamada */
+  S.importacoes=S.importacoes.filter(function(x){ return x.id!==id; });
+  S.importacoes.forEach(function(x){
+    x.completados=(x.completados||[]).filter(function(c){ return remover.indexOf(c.alunoId)<0; });
+  });
+  if(callDraft) callDraft.records=null;
+  audit("Importação do Pacto desfeita",fmtDate(imp.em)+": "+remover.length+" jovem(ns) removido(s)"
+    +(ficam?", "+ficam+" mantido(s) (editado(s) ou com histórico)":"")+(voltar.length?", "+voltar.length+" matrícula(s) desfeita(s)":"")
+    +(mudados?", "+mudados+" matrícula(s) alterada(s) à mão mantida(s)":""));
+  save(); render();
+  toast(remover.length||voltar.length
+    ? "Importação desfeita"+(ficam?" ("+ficam+" jovem(ns) editado(s) ou com histórico ficaram)":"")+"."
+    : "Importação tirada da lista; nenhum cadastro foi mudado.");
+}
 function vPerfil(){
   var a=alunoById(viewArg);
   if(!a) return '<div class="empty">Aluno não encontrado.</div><p><button class="btn" onclick="go(\'alunos\')">Voltar</button></p>';
@@ -1133,6 +1477,9 @@ function vPerfil(){
     +' · '+(a.status==="inativo"?"Inativo":"Ativo")
     +(a.cpf?" · CPF "+esc(a.cpf):"")+(a.matricula?" · matrícula "+esc(a.matricula):"")
     +(a.empresa?" · empresa "+esc(a.empresa):"")
+    +(a.origem&&a.origem.sistema?" · importado do "+esc(a.origem.sistema)
+      +(a.origem.plano?" ("+esc(a.origem.plano)+(a.origem.unidade?" · "+esc(a.origem.unidade):"")+")":"")
+      +(a.origem.importadoEm?" em "+fmtDate(a.origem.importadoEm):""):"")
     +(a.entryDate?" · contrato de "+fmtDate(a.entryDate)+(a.endDate?" a "+fmtDate(a.endDate):""):"")
     +(a.contact?" · "+esc(a.contact):"")+'</p>'
     +'<p class="row"><button class="btn sm navy" onclick="go(\'calendario\',\''+a.id+'\')">Calendário de aprendizagem</button>'
