@@ -29,6 +29,11 @@
   e o botão fica desativado. Nesta versão a conferência do token (emissor,
   audiência, validade, domínio) é feita na tela; a verificação completa de
   assinatura pede backend na hospedagem definitiva.
+  CALENDÁRIO DE APRENDIZAGEM: modelo da ACM-RJ montado para cada jovem com
+  os dados do cadastro (início/término do contrato, empresa), da turma
+  (horário, dia da aula teórica, carga diária), os feriados (calculados
+  a cada ano) e o calendário do curso (recessos, início do ano letivo,
+  encontros iniciais). Procure por "CALENDÁRIO DE APRENDIZAGEM".
   ============================================================================
 -->
 <style>
@@ -159,11 +164,76 @@ th{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.0
   max-width:92vw;text-align:center;font-weight:600}
 code.k{background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:.05rem .35rem;
   font-family:ui-monospace,Consolas,monospace;font-size:.86em}
+/* ---------- calendário de aprendizagem (modelo ACM-RJ) ---------- */
+.keep-table{display:table!important}
+.keep-table tbody{display:table-row-group!important}
+.keep-table thead{display:table-header-group!important}
+.keep-table tr{display:table-row!important;border:none;padding:0;margin:0;background:none;border-radius:0}
+.keep-table td,.keep-table th{display:table-cell!important}
+.keep-table td::before{content:none!important}
+.keep-table caption{display:table-caption!important}
+.cal-sheet{background:#fff;color:#1b1b1b;border:1px solid var(--line);border-radius:var(--radius);
+  padding:1.2rem;margin:1rem 0;font-family:Calibri,"Segoe UI",Arial,sans-serif;overflow-x:auto}
+.cal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
+.cal-title{flex:1;text-align:center}
+.cal-title h2{color:#1f3864;margin:0;font-size:1.05rem;letter-spacing:.02em}
+.cal-title .org{color:#1f3864;font-size:.74rem;font-weight:700}
+.cal-logo{font-family:Georgia,"Times New Roman",serif;color:#555;letter-spacing:.12em;font-size:.95rem;
+  border-left:3px solid #8b8b8b;padding-left:.5rem;white-space:nowrap}
+.cal-info{font-size:.76rem;font-weight:700;color:#1f3864;line-height:1.55;margin:.6rem 0 .4rem}
+.cal-year{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:1rem;align-items:start;margin-top:1rem}
+.cal-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem 1.1rem}
+.cal-month{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.74rem;border:1px solid #444}
+.cal-month caption{font-weight:700;color:#1f3864;padding:.1rem 0 .15rem;font-size:.82rem}
+.cal-month th{background:#44546a;color:#fff;text-transform:none;letter-spacing:0;font-size:.7rem;
+  padding:.12rem 0;text-align:center;border:1px solid #fff}
+.cal-month td{text-align:center;padding:.14rem 0;border:1px solid #fff;font-weight:700;background:#fff;color:#111;line-height:1.25}
+.cal-month td.x{background:#d9d9d9}
+.cal-fer{border-collapse:collapse;width:100%;font-size:.72rem}
+.cal-fer caption{font-weight:700;color:#1f3864;text-align:left;padding-bottom:.15rem}
+.cal-fer th{background:#dfe3ea;color:#333;text-transform:none;letter-spacing:0;font-size:.72rem;padding:.12rem .3rem;border:none}
+.cal-fer td{padding:.1rem .3rem;border:none;border-bottom:1px solid #e6e6e6;color:#1d3f8f}
+.cal-fer td:first-child{white-space:nowrap;color:#222;width:48px}
+.d-fds{background:#f4b183!important}
+.d-feriado{background:#1238e0!important;color:#fff!important}
+.d-inicial{background:#7fa9dc!important}
+.d-letivo{background:#a9d08e!important}
+.d-recesso{background:#ffef00!important}
+.d-teorica{background:#ff2b2b!important}
+.d-contrato{background:#b1a7cf!important}
+.d-licenca{background:#bfbfbf!important;background-image:repeating-linear-gradient(45deg,transparent 0 3px,rgba(0,0,0,.18) 3px 5px)!important}
+.d-pratica{background:#fff!important}
+.cal-end{margin-top:1.2rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem 1.4rem;align-items:start}
+.cal-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem .8rem;font-size:.76rem}
+.cal-legend span{display:flex;align-items:center;gap:.4rem}
+.cal-legend .sw{display:inline-block;width:30px;height:15px;border:1px solid #9a9a9a;flex:none}
+.cal-sum{border-collapse:collapse;width:100%;font-size:.76rem}
+.cal-sum th{background:#dfe3ea;color:#222;text-transform:none;letter-spacing:0;font-size:.76rem;text-align:center;padding:.18rem;border:1px solid #9a9a9a}
+.cal-sum td{border:1px solid #9a9a9a;padding:.15rem .35rem;color:#111}
+.cal-sum td.c{text-align:center;font-weight:700}
+.cal-obs{color:#666;font-size:.68rem}
+.cal-local{grid-column:1/-1;text-align:center;font-size:.8rem;margin-top:.8rem}
+.cal-sign{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:2.4rem 3rem;margin-top:1.6rem;font-size:.78rem;text-align:center}
+.cal-sign div{border-top:1px solid #222;padding-top:.25rem}
+details.card>summary{cursor:pointer}
+@media(max-width:900px){ .cal-year{grid-template-columns:1fr} .cal-end{grid-template-columns:1fr} }
+@media(max-width:560px){ .cal-months{grid-template-columns:1fr} .cal-sheet{padding:.7rem} }
 @media print{
   .side,.no-print{display:none!important}
   .layout{display:block}.main{max-width:none;padding:0}
   body{background:#fff;color:#000}
   .card,.stat{box-shadow:none}
+  @page{size:A4 portrait;margin:9mm}
+  .cal-sheet{border:none;border-radius:0;padding:0;margin:0;overflow:visible}
+  .cal-sheet,.cal-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .cal-year{grid-template-columns:minmax(0,1fr) 150px;gap:.5rem;margin-top:.4rem;break-before:page}
+  .cal-year.first{break-before:auto}
+  .cal-months{grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem .7rem}
+  .cal-month{font-size:8pt} .cal-month caption{font-size:8.5pt} .cal-month th{font-size:7.5pt}
+  .cal-month td{padding:.05rem 0}
+  .cal-fer{font-size:7pt} .cal-fer th{font-size:7pt}
+  .cal-end{grid-template-columns:minmax(0,1fr) minmax(0,1fr);break-inside:avoid;break-before:page}
+  .cal-legend,.cal-sum,.cal-sum th{font-size:8pt}
 }
 </style>
 </head>
@@ -185,7 +255,19 @@ var GOOGLE_CLIENT_ID = "" /*__GOOGLE_CLIENT_ID__*/;
 /* ============================ ESTADO ============================ */
 function emptyState(){
   return { users:[], turmas:[], alunos:[], chamadas:[], justificativas:[],
-           atendimentos:[], audit:[], googleClientId:"" };
+           atendimentos:[], audit:[], googleClientId:"", calendario:defaultCalendarioCurso() };
+}
+/* Calendário do curso (vale para todos os jovens). Os recessos e inícios de
+   ano letivo abaixo vêm do modelo "Calendário de Aprendizagem" da ACM-RJ e
+   podem ser mudados na tela do calendário. */
+function defaultCalendarioCurso(){
+  return { encontrosIniciais:10, feriadosAtivos:{}, eventos:[
+    {id:"rec-2025",tipo:"recesso",start:"2025-12-22",end:"2026-01-07",name:"Recesso do curso"},
+    {id:"let-2026",tipo:"letivo",start:"2026-01-08",end:"2026-01-08",name:"Início do ano letivo"},
+    {id:"rec-2026",tipo:"recesso",start:"2026-12-21",end:"2027-01-08",name:"Recesso do curso"},
+    {id:"let-2027",tipo:"letivo",start:"2027-01-11",end:"2027-01-11",name:"Início do ano letivo"},
+    {id:"cinzas-2027",tipo:"recesso",start:"2027-02-10",end:"2027-02-10",name:"Quarta-feira de Cinzas"}
+  ]};
 }
 var S = loadState();
 var view = "dashboard";
@@ -557,7 +639,7 @@ function render(){
   var u=me();
   if(!u){ renderAuth(); return; }
   var nav=NAV.filter(function(n){return n.roles.indexOf(u.role)>=0;});
-  if(!nav.some(function(n){return n.id===view;}) && view!=="perfil") view="dashboard";
+  if(!nav.some(function(n){return n.id===view;}) && view!=="perfil" && view!=="calendario") view="dashboard";
   var pend=S.justificativas.filter(function(j){return j.status==="pendente";}).length;
   document.getElementById("root").innerHTML=
   '<div class="layout"><aside class="side">'
@@ -576,7 +658,7 @@ function render(){
   var main=document.getElementById("main");
   var views={dashboard:vDashboard,chamada:vChamada,assistente:vAssistente,alunos:vAlunos,
              turmas:vTurmas,usuarios:vUsuarios,relatorios:vRelatorios,
-             auditoria:vAuditoria,perfil:vPerfil};
+             auditoria:vAuditoria,perfil:vPerfil,calendario:vCalendario};
   main.innerHTML=(views[view]||vDashboard)();
 }
 function downloadHtml(){
@@ -979,6 +1061,7 @@ function vAlunos(){
             +'<td data-l="Frequência">'+freqBadge(st.frequencia)+'</td>'
             +'<td data-l="Faltas">'+st.faltas+'</td>'
             +'<td class="act"><button class="btn sm" onclick="go(\'perfil\',\''+a.id+'\')">Perfil</button> '
+            +'<button class="btn sm" onclick="go(\'calendario\',\''+a.id+'\')">Calendário</button> '
             +(can("admin","assistente")?'<button class="btn sm" onclick="alunoForm(\''+a.id+'\')">Editar</button>':"")
             +'</td></tr>';
         }).join("")+'</tbody></table></section>'
@@ -987,7 +1070,7 @@ function vAlunos(){
 }
 function alunoForm(id){
   var a=id?alunoById(id):{name:"",cpf:"",matricula:"",turmaId:"",course:"",entryDate:todayISO(),
-    status:"ativo",contact:""};
+    endDate:"",empresa:"",status:"ativo",contact:""};
   openModal('<h2>'+(id?"Editar aluno":"Novo aluno")+'</h2>'
     +'<form onsubmit="return alunoSave(event,\''+(id||"")+'\')">'
     +'<label class="f" for="al-name">Nome completo *</label><input id="al-name" type="text" required value="'+esc(a.name)+'">'
@@ -998,7 +1081,9 @@ function alunoForm(id){
     +S.turmas.map(function(t){return '<option value="'+t.id+'"'+(a.turmaId===t.id?" selected":"")+'>'+esc(t.name)+'</option>';}).join("")
     +'</select></div>'
     +'<div><label class="f" for="al-course">Curso</label><input id="al-course" type="text" value="'+esc(a.course||"")+'"></div></div>'
-    +'<div class="grid g2"><div><label class="f" for="al-entry">Data de ingresso</label><input id="al-entry" type="date" value="'+esc(a.entryDate||"")+'"></div>'
+    +'<label class="f" for="al-empresa">Empresa</label><input id="al-empresa" type="text" value="'+esc(a.empresa||"")+'" placeholder="Empresa onde o jovem faz as aulas práticas">'
+    +'<div class="grid g3"><div><label class="f" for="al-entry">Início do contrato</label><input id="al-entry" type="date" value="'+esc(a.entryDate||"")+'"></div>'
+    +'<div><label class="f" for="al-end">Término do contrato</label><input id="al-end" type="date" value="'+esc(a.endDate||"")+'"></div>'
     +'<div><label class="f" for="al-status">Situação</label><select id="al-status">'
     +'<option value="ativo"'+(a.status!=="inativo"?" selected":"")+'>Ativo</option>'
     +'<option value="inativo"'+(a.status==="inativo"?" selected":"")+'>Inativo</option></select></div></div>'
@@ -1011,8 +1096,10 @@ function alunoSave(ev,id){
   var cpf=val("al-cpf"), mat=val("al-mat");
   var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(mat&&x.matricula===mat));});
   if(dup){ toast("Já existe aluno com esse CPF ou matrícula: "+dup.name); return false; }
+  if(val("al-entry")&&val("al-end")&&val("al-end")<val("al-entry")){ toast("O término do contrato precisa ser depois do início."); return false; }
   var data={name:val("al-name"),cpf:cpf,matricula:mat,turmaId:val("al-turma"),course:val("al-course"),
-    entryDate:val("al-entry"),status:val("al-status"),contact:val("al-contact")};
+    empresa:val("al-empresa"),entryDate:val("al-entry"),endDate:val("al-end"),
+    status:val("al-status"),contact:val("al-contact")};
   if(id){
     Object.assign(alunoById(id),data);
     audit("Aluno editado",data.name);
@@ -1037,9 +1124,11 @@ function vPerfil(){
     +'<p class="muted">'+esc(t?t.name:"Sem turma")+(a.course?" · "+esc(a.course):"")
     +' · '+(a.status==="inativo"?"Inativo":"Ativo")
     +(a.cpf?" · CPF "+esc(a.cpf):"")+(a.matricula?" · matrícula "+esc(a.matricula):"")
-    +(a.entryDate?" · ingresso em "+fmtDate(a.entryDate):"")
+    +(a.empresa?" · empresa "+esc(a.empresa):"")
+    +(a.entryDate?" · contrato de "+fmtDate(a.entryDate)+(a.endDate?" a "+fmtDate(a.endDate):""):"")
     +(a.contact?" · "+esc(a.contact):"")+'</p>'
-    +(can("admin","assistente")?'<p><button class="btn sm" onclick="alunoForm(\''+a.id+'\')">Editar cadastro</button></p>':"")
+    +'<p class="row"><button class="btn sm navy" onclick="go(\'calendario\',\''+a.id+'\')">Calendário de aprendizagem</button>'
+    +(can("admin","assistente")?'<button class="btn sm" onclick="alunoForm(\''+a.id+'\')">Editar cadastro</button>':"")+'</p>'
     +'<div class="grid g4" style="margin:1rem 0">'
     +statCard(st.frequencia===null?"—":st.frequencia+"%","Frequência")
     +statCard(st.presentes,"Presenças","green")
@@ -1094,7 +1183,8 @@ function vTurmas(){
       :'<div class="empty">Nenhuma turma cadastrada ainda.</div>');
 }
 function turmaForm(id){
-  var t=id?turmaById(id):{name:"",course:"",discipline:"",teacherId:""};
+  var t=id?turmaById(id):{name:"",course:"",discipline:"",teacherId:"",horario:"",diaTeorico:1,cargaDiaria:4};
+  var dia=Number(t.diaTeorico||1), carga=Number(t.cargaDiaria)||4;
   var profs=S.users.filter(function(u){return u.role==="professor"&&u.active!==false;});
   openModal('<h2>'+(id?"Editar turma":"Nova turma")+'</h2>'
     +'<form onsubmit="return turmaSave(event,\''+(id||"")+'\')">'
@@ -1106,12 +1196,24 @@ function turmaForm(id){
     +profs.map(function(u){return '<option value="'+u.id+'"'+(t.teacherId===u.id?" selected":"")+'>'+esc(u.name)+'</option>';}).join("")
     +'</select>'
     +(profs.length?"":'<p class="muted small">Nenhum professor cadastrado ainda — crie em Usuários e volte para vincular.</p>')
+    +'<h3 style="margin-top:1rem">Calendário de aprendizagem</h3>'
+    +'<div class="grid g3"><div><label class="f" for="tu-horario">Horário do curso</label>'
+    +'<input id="tu-horario" type="text" value="'+esc(t.horario||"")+'" placeholder="Ex.: 8h às 12h"></div>'
+    +'<div><label class="f" for="tu-dia">Dia das aulas teóricas</label><select id="tu-dia">'
+    +[1,2,3,4,5].map(function(d){return '<option value="'+d+'"'+(dia===d?" selected":"")+'>'+DIAS_SEMANA_LONGOS[d]+'</option>';}).join("")
+    +'</select></div>'
+    +'<div><label class="f" for="tu-carga">Carga horária diária (horas)</label>'
+    +'<input id="tu-carga" type="number" min="1" max="8" step="1" value="'+carga+'"></div></div>'
+    +'<p class="muted small">Usados no calendário de cada jovem da turma: o dia da aula teórica fica em vermelho e as horas entram nos totais.</p>'
     +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar turma</button>'
     +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
 }
 function turmaSave(ev,id){
   ev.preventDefault();
-  var data={name:val("tu-name"),course:val("tu-course"),discipline:val("tu-disc"),teacherId:val("tu-teacher")};
+  var carga=Math.round(Number(val("tu-carga")));
+  if(!(carga>=1&&carga<=8)){ toast("A carga horária diária precisa ser de 1 a 8 horas."); return false; }
+  var data={name:val("tu-name"),course:val("tu-course"),discipline:val("tu-disc"),teacherId:val("tu-teacher"),
+    horario:val("tu-horario"),diaTeorico:Number(val("tu-dia"))||1,cargaDiaria:carga};
   if(id){ Object.assign(turmaById(id),data); audit("Turma editada",data.name); }
   else{ data.id=uid(); S.turmas.push(data); audit("Turma criada",data.name); }
   save(); closeModal(); render(); toast("Turma salva.");
@@ -1392,6 +1494,334 @@ function reportPrintable(){
   download("relatorio-frequencia-"+todayISO()+".html",html,"text/html;charset=utf-8");
   audit("Relatório para PDF exportado",recs.length+" registros em HTML imprimível"); save();
   toast("Relatório baixado: abra o arquivo e salve em PDF pela impressão.");
+}
+
+/* ============================ CALENDÁRIO DE APRENDIZAGEM ============================
+   Modelo "Calendário de Aprendizagem" da ACM-RJ, montado para cada jovem:
+   - cadastro do jovem: nome, início/término do contrato, empresa e licenças;
+   - turma: horário do curso, dia da aula teórica e carga horária diária;
+   - feriados: calculados para cada ano (Páscoa, Carnaval, Corpus Christi…);
+   - calendário do curso (S.calendario): recessos, início do ano letivo,
+     feriados extras e número de encontros iniciais.
+   Regras do modelo: os primeiros N dias de curso a partir do início do
+   contrato são encontros iniciais; depois, o dia da aula teórica da turma é
+   teórico e os demais dias úteis são práticos (na empresa). Feriado, recesso
+   e licença não contam como aula. As datas são tratadas em UTC (sem fuso). */
+var MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+var MESES_CURTOS=["jan.","fev.","mar.","abr.","mai.","jun.","jul.","ago.","set.","out.","nov.","dez."];
+var DIAS_SEMANA=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+var DIAS_SEMANA_LONGOS=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+/* Legenda na ordem do modelo da ACM. */
+var CAL_TIPOS=[
+  {id:"inicial",label:"Aulas iniciais"},{id:"contrato",label:"Fim/Início do contrato"},
+  {id:"fds",label:"FDS"},{id:"feriado",label:"Feriado"},
+  {id:"pratica",label:"Aulas práticas"},{id:"letivo",label:"Início do ano letivo curso"},
+  {id:"teorica",label:"Aulas teóricas"},{id:"recesso",label:"Recesso do curso"},
+  {id:"licenca",label:"Licenças/Afast."}];
+/* Feriados por ano. "off": desligado por padrão (o modelo da ACM não marca). */
+var FERIADOS_BASE=[
+  {key:"ano-novo",name:"Ano Novo",md:"01-01"},
+  {key:"sao-sebastiao",name:"São Sebastião (município do Rio)",md:"01-20",off:true},
+  {key:"carnaval-seg",name:"Carnaval (segunda-feira)",pascoa:-48},
+  {key:"carnaval-ter",name:"Carnaval (terça-feira)",pascoa:-47},
+  {key:"sexta-santa",name:"Sexta-feira Santa",pascoa:-2},
+  {key:"tiradentes",name:"Tiradentes",md:"04-21"},
+  {key:"sao-jorge",name:"São Jorge (estado do RJ)",md:"04-23",off:true},
+  {key:"trabalho",name:"Dia do Trabalho",md:"05-01"},
+  {key:"corpus",name:"Corpus Christi",pascoa:60},
+  {key:"independencia",name:"Independência do Brasil",md:"09-07"},
+  {key:"aparecida",name:"Nossa Senhora Aparecida",md:"10-12"},
+  {key:"servidor",name:"Dia do Servidor Público",md:"10-28",off:true},
+  {key:"finados",name:"Finados",md:"11-02"},
+  {key:"republica",name:"Proclamação da República",md:"11-15"},
+  {key:"consciencia",name:"Dia Nacional de Zumbi e da Consciência Negra",md:"11-20"},
+  {key:"natal",name:"Natal",md:"12-25"}];
+var CAL_EVENTO_TIPOS={recesso:"Recesso do curso",letivo:"Início do ano letivo",feriado:"Feriado / dia sem atividade"};
+
+function calCfg(){
+  if(!S.calendario) S.calendario=defaultCalendarioCurso();
+  var c=S.calendario;
+  if(!Array.isArray(c.eventos)) c.eventos=[];
+  if(!c.feriadosAtivos||typeof c.feriadosAtivos!=="object") c.feriadosAtivos={};
+  if(!(Number(c.encontrosIniciais)>=0)) c.encontrosIniciais=10;
+  return c;
+}
+function isoOk(s){ return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+function dUTC(iso){ var p=iso.split("-"); return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])); }
+function isoUTC(d){ return d.toISOString().slice(0,10); }
+function addDaysISO(iso,n){ var d=dUTC(iso); d.setUTCDate(d.getUTCDate()+n); return isoUTC(d); }
+/* Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher). */
+function pascoaISO(y){
+  var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),
+      g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,
+      l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+      mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;
+  return y+"-"+String(mes).padStart(2,"0")+"-"+String(dia).padStart(2,"0");
+}
+function feriadoAtivo(f){ var o=calCfg().feriadosAtivos[f.key]; return o===undefined ? !f.off : !!o; }
+function feriadosDoAno(y){
+  var p=pascoaISO(y), list=[];
+  FERIADOS_BASE.forEach(function(f){
+    if(feriadoAtivo(f)) list.push({date:f.md?y+"-"+f.md:addDaysISO(p,f.pascoa),name:f.name});
+  });
+  calCfg().eventos.forEach(function(ev){
+    if(ev.tipo!=="feriado"||!isoOk(ev.start)) return;
+    for(var s=ev.start; s<=(ev.end||ev.start); s=addDaysISO(s,1))
+      if(s.slice(0,4)===String(y)) list.push({date:s,name:ev.name||"Feriado"});
+  });
+  return list.sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
+}
+function periodoDe(list,s){
+  for(var i=0;i<list.length;i++){ var x=list[i]; if(isoOk(x.start)&&s>=x.start&&s<=(x.end||x.start)) return x; }
+  return null;
+}
+function mesesEntre(a,b){
+  var A=dUTC(a),B=dUTC(b);
+  var m=(B.getUTCFullYear()-A.getUTCFullYear())*12+(B.getUTCMonth()-A.getUTCMonth());
+  if(B.getUTCDate()<A.getUTCDate()) m--;
+  return Math.max(m,0);
+}
+function dataPorExtenso(iso){ var d=dUTC(iso); return d.getUTCDate()+" de "+MESES[d.getUTCMonth()].toLowerCase()+" de "+d.getUTCFullYear(); }
+
+/* Monta o calendário de um jovem: tipo de cada dia + totais. */
+function buildCalendario(a){
+  var t=turmaById(a.turmaId)||{}, cfg=calCfg();
+  var faltando=[];
+  if(!isoOk(a.entryDate)) faltando.push("início do contrato");
+  if(!isoOk(a.endDate)) faltando.push("término do contrato");
+  if(faltando.length) return {erro:"Falta preencher no cadastro do jovem: "+faltando.join(" e ")+"."};
+  if(a.endDate<a.entryDate) return {erro:"O término do contrato está antes do início. Corrija no cadastro do jovem."};
+  var y1=+a.entryDate.slice(0,4), y2=+a.endDate.slice(0,4);
+  if(y2-y1>4) return {erro:"O contrato passa de 5 anos. Confira as datas no cadastro do jovem."};
+  var dia=Number(t.diaTeorico)||1, carga=Number(t.cargaDiaria)||4, nIni=Math.max(0,Math.round(Number(cfg.encontrosIniciais)||0));
+  var anos=[], fer={}, ferList={};
+  for(var y=y1;y<=y2;y++){
+    anos.push(y); ferList[y]=feriadosDoAno(y);
+    ferList[y].forEach(function(f){ if(!fer[f.date]) fer[f.date]=f.name; });
+  }
+  var rec=cfg.eventos.filter(function(e){return e.tipo==="recesso";}),
+      letivos=cfg.eventos.filter(function(e){return e.tipo==="letivo";}),
+      lic=(a.licencas||[]);
+  var dias={}, n={inicial:0,letivo:0,teorica:0,pratica:0,recesso:0,feriado:0,licenca:0}, ini=0;
+  for(var s=y1+"-01-01"; s<=y2+"-12-31"; s=addDaysISO(s,1)){
+    var w=dUTC(s).getUTCDay(), dentro=s>=a.entryDate&&s<=a.endDate, tipo="", rot="", x;
+    if(fer[s]){ tipo="feriado"; rot=fer[s]; if(dentro&&w>0&&w<6) n.feriado++; }
+    else if(w===0||w===6){ tipo="fds"; rot="Fim de semana"; }
+    else if(!dentro){ tipo=""; rot="Fora do contrato"; }
+    else if((x=periodoDe(rec,s))){ tipo="recesso"; rot=x.name||"Recesso do curso"; n.recesso++; }
+    else if((x=periodoDe(lic,s))){ tipo="licenca"; rot="Licença/afastamento"+(x.motivo?": "+x.motivo:""); n.licenca++; }
+    else{
+      var l=periodoDe(letivos,s);
+      if(ini<nIni){ ini++; n.inicial++; tipo=l?"letivo":"inicial";
+        rot="Encontro inicial "+ini+" de "+nIni+(l?" · "+(l.name||"Início do ano letivo"):""); }
+      else if(l){ tipo="letivo"; rot=l.name||"Início do ano letivo"; n.letivo++; }
+      else if(w===dia){ tipo="teorica"; rot="Aula teórica (curso)"; n.teorica++; }
+      else{ tipo="pratica"; rot="Aula prática (empresa)"; n.pratica++; }
+    }
+    var cor=tipo;
+    if(dentro&&(s===a.entryDate||s===a.endDate)&&tipo!=="feriado"&&tipo!=="fds"){
+      cor="contrato"; rot=(s===a.entryDate?"Início":"Fim")+" do contrato · "+rot;
+    }
+    dias[s]={tipo:tipo,cor:cor,rot:rot};
+  }
+  var teo=n.inicial+n.letivo+n.teorica, pra=n.pratica;
+  return {aluno:a,turma:t,anos:anos,dias:dias,feriados:ferList,n:n,carga:carga,diaTeorico:dia,
+          nIni:nIni,teo:teo,pra:pra,meses:mesesEntre(a.entryDate,a.endDate),
+          pctTeo:(teo+pra)?teo/(teo+pra)*100:0};
+}
+
+function calMesHtml(y,m,c){
+  var w0=new Date(Date.UTC(y,m,1)).getUTCDay(), total=new Date(Date.UTC(y,m+1,0)).getUTCDate(), cells=[];
+  for(var i=0;i<w0;i++) cells.push('<td class="x"></td>');
+  for(var d=1;d<=total;d++){
+    var s=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"), info=c.dias[s]||{cor:"",rot:""};
+    cells.push('<td class="'+(info.cor?"d-"+info.cor:"")+'" title="'+esc(fmtDate(s)+" · "+info.rot)+'">'+d+'</td>');
+  }
+  while(cells.length<42) cells.push('<td class="x"></td>');
+  var rows="";
+  for(var r=0;r<6;r++) rows+='<tr>'+cells.slice(r*7,r*7+7).join("")+'</tr>';
+  return '<table class="cal-month keep-table"><caption>'+MESES[m]+' '+y+'</caption><thead><tr>'
+    +DIAS_SEMANA.map(function(n){return '<th scope="col">'+n+'</th>';}).join("")+'</tr></thead><tbody>'+rows+'</tbody></table>';
+}
+function calNum(v,dec){ return Number(v).toLocaleString("pt-BR",{minimumFractionDigits:dec||0,maximumFractionDigits:dec||0}); }
+function calSheetHtml(c){
+  var a=c.aluno, t=c.turma;
+  var cargaTxt=String(c.carga).padStart(2,"0")+(c.carga===1?" hora":" horas");
+  var anos=c.anos.map(function(y,i){
+    var meses=""; for(var m=0;m<12;m++) meses+=calMesHtml(y,m,c);
+    var fer=c.feriados[y];
+    return '<section class="cal-year'+(i?"":" first")+'"><div class="cal-months">'+meses+'</div>'
+      +'<table class="cal-fer keep-table"><caption>Feriados '+y+'</caption><thead><tr><th scope="col">Data</th><th scope="col">Feriado</th></tr></thead><tbody>'
+      +fer.map(function(f){ var d=dUTC(f.date);
+          return '<tr><td>'+d.getUTCDate()+' '+MESES_CURTOS[d.getUTCMonth()]+'</td><td>'+esc(f.name)+'</td></tr>'; }).join("")
+      +'</tbody></table></section>';
+  }).join("");
+  return '<div class="cal-sheet" id="cal-sheet">'
+    +'<div class="cal-head"><div class="cal-title"><h2>CALENDÁRIO DE APRENDIZAGEM</h2>'
+    +'<div class="org">ASSOCIAÇÃO CRISTÃ DE MOÇOS DO RIO DE JANEIRO</div></div>'
+    +'<div class="cal-logo" aria-label="ACM / YMCA">ACM / YMCA</div></div>'
+    +'<div class="cal-info">NOME COMPLETO DO JOVEM: '+esc((a.name||"").toLocaleUpperCase("pt-BR"))+'<br>'
+    +'DATA DE INÍCIO: '+fmtDate(a.entryDate)+'<br>DATA DE TÉRMINO: '+fmtDate(a.endDate)+'<br>'
+    +'HORÁRIO DE CURSO: '+esc(t.horario||"—")+'<br>EMPRESA: '+esc((a.empresa||"—").toLocaleUpperCase("pt-BR"))+'</div>'
+    +anos
+    +'<div class="cal-end">'
+    +'<div class="cal-legend">'+CAL_TIPOS.map(function(x){
+        return '<span><i class="sw d-'+x.id+'"></i>'+x.label+'</span>'; }).join("")+'</div>'
+    +'<table class="cal-sum keep-table"><tbody>'
+    +'<tr><th colspan="3">Percentual de aulas teóricas</th></tr>'
+    +'<tr><td colspan="3" class="c">'+calNum(c.pctTeo,2)+'%</td></tr>'
+    +'<tr><th colspan="3">Meses – duração do contrato: '+c.meses+'</th></tr>'
+    +'<tr><td>Carga horária diária</td><td colspan="2">'+cargaTxt+'</td></tr>'
+    +'<tr><td>Aula teórica semanal</td><td colspan="2">'+DIAS_SEMANA_LONGOS[c.diaTeorico]+'</td></tr>'
+    +'<tr><td>Encontros iniciais</td><td colspan="2">'+c.n.inicial+'</td></tr>'
+    +'<tr><td>Total teóricas <span class="cal-obs">(com encontros iniciais)</span></td><td>'+c.teo+'</td><td>Total em horas: '+calNum(c.teo*c.carga)+'</td></tr>'
+    +'<tr><td>Total práticas</td><td>'+c.pra+'</td><td>Total em horas: '+calNum(c.pra*c.carga)+'</td></tr>'
+    +'<tr><td>Total teóricas + práticas</td><td>'+(c.teo+c.pra)+'</td><td>Total em horas: '+calNum((c.teo+c.pra)*c.carga)+'</td></tr>'
+    +'<tr><td>Recesso do curso (dias úteis)</td><td colspan="2">'+c.n.recesso+'</td></tr>'
+    +'<tr><td>Feriados em dias úteis</td><td colspan="2">'+c.n.feriado+'</td></tr>'
+    +'<tr><td>Licenças/Afast. (dias úteis)</td><td colspan="2">'+c.n.licenca+'</td></tr>'
+    +'</tbody></table>'
+    +'<p class="cal-local">Rio de Janeiro, '+dataPorExtenso(a.entryDate)+'</p>'
+    +'<div class="cal-sign"><div>Jovem Aprendiz</div><div>Responsável</div>'
+    +'<div>Associação Cristã de Moços</div><div>Empresa Convenente</div></div>'
+    +'</div></div>';
+}
+
+function vCalendario(){
+  var a=alunoById(viewArg);
+  if(!a) return '<div class="empty">Aluno não encontrado.</div><p><button class="btn" onclick="go(\'alunos\')">Voltar</button></p>';
+  var t=turmaById(a.turmaId), editor=can("admin","assistente"), c=buildCalendario(a);
+  var avisos=[];
+  if(!t) avisos.push("O jovem não está em nenhuma turma: o calendário usa aula teórica na segunda-feira e 4 horas por dia.");
+  else{
+    if(!t.horario) avisos.push("A turma <b>"+esc(t.name)+"</b> está sem horário do curso"+(can("admin")?" (edite em Turmas).":" (peça ao administrador para preencher em Turmas)."));
+    if(!t.diaTeorico) avisos.push("A turma <b>"+esc(t.name)+"</b> ainda não tem o dia das aulas teóricas: o calendário usa segunda-feira"+(can("admin")?" (edite em Turmas).":"."));
+  }
+  if(!a.empresa) avisos.push("Falta a empresa no cadastro do jovem.");
+  if(!c.erro&&c.meses>24) avisos.push("O contrato tem "+c.meses+" meses. O contrato de aprendizagem tem no máximo 2 anos (CLT, art. 428 § 3º): confira as datas.");
+  var top='<div class="no-print"><p class="row"><button class="btn sm" onclick="go(\'perfil\',\''+a.id+'\')">← Perfil de '+esc(a.name.split(" ")[0])+'</button>'
+    +'<button class="btn sm" onclick="go(\'alunos\')">Jovens Aprendizes</button></p>'
+    +'<h1>Calendário de aprendizagem</h1>'
+    +'<p class="muted">Montado com os dados do cadastro do jovem, da turma e do calendário do curso. '
+    +'Passe o mouse (ou toque) num dia para ver o que ele é.</p>'
+    +'<p class="row">'+(c.erro?"":'<button class="btn primary" onclick="calImprimir()">Imprimir / salvar em PDF</button>')
+    +(editor?'<button class="btn" onclick="alunoForm(\''+a.id+'\')">Editar cadastro do jovem</button>':"")
+    +(t&&can("admin")?'<button class="btn" onclick="turmaForm(\''+t.id+'\')">Editar turma</button>':"")+'</p>'
+    +(avisos.length?'<div class="alert warn">'+avisos.join("<br>")+'</div>':"")
+    +'</div>';
+  if(c.erro) return top+'<div class="alert err">'+esc(c.erro)+'</div>'+(editor?calLicencasCard(a)+calCursoCard():"");
+  return top+calSheetHtml(c)+(editor?calLicencasCard(a)+calCursoCard():"");
+}
+function calImprimir(){
+  var a=alunoById(viewArg), old=document.title;
+  if(a) document.title="Calendário de aprendizagem - "+a.name;
+  var volta=function(){ document.title=old; window.removeEventListener("afterprint",volta); };
+  window.addEventListener("afterprint",volta);
+  window.print();
+  setTimeout(volta,1500);
+}
+
+/* ---- licenças e afastamentos do jovem ---- */
+function calLicencasCard(a){
+  var lic=(a.licencas||[]).slice().sort(function(x,y){return x.start<y.start?-1:1;});
+  return '<section class="card no-print"><h2>Licenças e afastamentos de '+esc(a.name.split(" ")[0])+'</h2>'
+    +'<p class="muted small">Os dias úteis desses períodos aparecem como "Licenças/Afast." e não contam como aula teórica nem prática.</p>'
+    +(lic.length?'<table><thead><tr><th>De</th><th>Até</th><th>Motivo</th><th></th></tr></thead><tbody>'
+      +lic.map(function(l){ return '<tr><td data-l="De">'+fmtDate(l.start)+'</td><td data-l="Até">'+fmtDate(l.end)+'</td>'
+        +'<td data-l="Motivo">'+esc(l.motivo||"—")+'</td>'
+        +'<td class="act"><button class="btn sm" onclick="calLicDel(\''+a.id+'\',\''+l.id+'\')">Remover</button></td></tr>'; }).join("")
+      +'</tbody></table>':'<p class="muted">Nenhuma licença ou afastamento registrado.</p>')
+    +'<form class="grid g4" style="align-items:end;margin-top:.6rem" onsubmit="return calLicAdd(event,\''+a.id+'\')">'
+    +'<div><label class="f" for="lic-start">De</label><input id="lic-start" type="date" required></div>'
+    +'<div><label class="f" for="lic-end">Até</label><input id="lic-end" type="date" required></div>'
+    +'<div><label class="f" for="lic-motivo">Motivo</label><input id="lic-motivo" type="text" placeholder="Ex.: licença médica"></div>'
+    +'<div><button class="btn primary">Adicionar</button></div></form></section>';
+}
+function calLicAdd(ev,alunoId){
+  ev.preventDefault();
+  var a=alunoById(alunoId); if(!a) return false;
+  var s=val("lic-start"), e=val("lic-end");
+  if(!isoOk(s)||!isoOk(e)){ toast("Informe as datas de início e fim."); return false; }
+  if(e<s){ toast("A data final precisa ser depois da inicial."); return false; }
+  if(!Array.isArray(a.licencas)) a.licencas=[];
+  a.licencas.push({id:uid(),start:s,end:e,motivo:val("lic-motivo")});
+  audit("Licença/afastamento registrado",a.name+": "+fmtDate(s)+" a "+fmtDate(e)+(val("lic-motivo")?" · "+val("lic-motivo"):""));
+  save(); render(); toast("Licença/afastamento incluído no calendário.");
+  return false;
+}
+function calLicDel(alunoId,id){
+  var a=alunoById(alunoId); if(!a||!a.licencas) return;
+  var l=a.licencas.find(function(x){return x.id===id;}); if(!l) return;
+  if(!confirm("Remover a licença/afastamento de "+fmtDate(l.start)+" a "+fmtDate(l.end)+"?")) return;
+  a.licencas=a.licencas.filter(function(x){return x.id!==id;});
+  audit("Licença/afastamento removido",a.name+": "+fmtDate(l.start)+" a "+fmtDate(l.end));
+  save(); render();
+}
+
+/* ---- calendário do curso (vale para todos os jovens) ---- */
+function calCursoCard(){
+  var cfg=calCfg();
+  var evs=cfg.eventos.slice().sort(function(x,y){return x.start<y.start?-1:1;});
+  return '<details class="card no-print"'+(filters.calCursoAberto?" open":"")+' ontoggle="filters.calCursoAberto=this.open">'
+    +'<summary><b>Calendário do curso</b> <span class="muted small">— vale para o calendário de todos os jovens</span></summary>'
+    +'<form class="row" style="align-items:end;margin-top:.8rem" onsubmit="return calIniSave(event)">'
+    +'<div><label class="f" for="cal-ini">Encontros iniciais (dias de curso a partir do início do contrato)</label>'
+    +'<input id="cal-ini" type="number" min="0" max="60" step="1" value="'+Number(cfg.encontrosIniciais)+'" style="max-width:120px"></div>'
+    +'<button class="btn">Salvar</button></form>'
+    +'<h3 style="margin-top:1rem">Recessos, início do ano letivo e feriados extras</h3>'
+    +(evs.length?'<table><thead><tr><th>Tipo</th><th>De</th><th>Até</th><th>Descrição</th><th></th></tr></thead><tbody>'
+      +evs.map(function(e){ return '<tr><td data-l="Tipo">'+esc(CAL_EVENTO_TIPOS[e.tipo]||e.tipo)+'</td>'
+        +'<td data-l="De">'+fmtDate(e.start)+'</td><td data-l="Até">'+fmtDate(e.end||e.start)+'</td>'
+        +'<td data-l="Descrição">'+esc(e.name||"—")+'</td>'
+        +'<td class="act"><button class="btn sm" onclick="calEvDel(\''+e.id+'\')">Remover</button></td></tr>'; }).join("")
+      +'</tbody></table>':'<p class="muted">Nenhum período cadastrado.</p>')
+    +'<form class="grid g4" style="align-items:end;margin-top:.6rem" onsubmit="return calEvAdd(event)">'
+    +'<div><label class="f" for="cal-ev-tipo">Tipo</label><select id="cal-ev-tipo">'
+    +Object.keys(CAL_EVENTO_TIPOS).map(function(k){return '<option value="'+k+'">'+CAL_EVENTO_TIPOS[k]+'</option>';}).join("")+'</select></div>'
+    +'<div><label class="f" for="cal-ev-start">De</label><input id="cal-ev-start" type="date" required></div>'
+    +'<div><label class="f" for="cal-ev-end">Até (vazio = um dia só)</label><input id="cal-ev-end" type="date"></div>'
+    +'<div><label class="f" for="cal-ev-name">Descrição</label><input id="cal-ev-name" type="text" placeholder="Ex.: Recesso de fim de ano"></div>'
+    +'<div><button class="btn primary">Adicionar</button></div></form>'
+    +'<h3 style="margin-top:1rem">Feriados considerados</h3>'
+    +'<p class="muted small">Calculados para cada ano (inclusive os de data móvel, como Carnaval e Corpus Christi). '
+    +'Desmarque o que não deve virar folga no calendário.</p>'
+    +'<div class="row">'+FERIADOS_BASE.map(function(f){
+        return '<label class="check"><input type="checkbox"'+(feriadoAtivo(f)?" checked":"")
+          +' onchange="calFeriadoToggle(\''+f.key+'\',this.checked)"> '+esc(f.name)+'</label>'; }).join("")+'</div>'
+    +'</details>';
+}
+function calIniSave(ev){
+  ev.preventDefault();
+  var v=Math.round(Number(val("cal-ini")));
+  if(!(v>=0&&v<=60)){ toast("Informe de 0 a 60 encontros iniciais."); return false; }
+  calCfg().encontrosIniciais=v;
+  audit("Calendário do curso","Encontros iniciais: "+v);
+  save(); render(); toast("Encontros iniciais atualizados.");
+  return false;
+}
+function calEvAdd(ev){
+  ev.preventDefault();
+  var tipo=val("cal-ev-tipo"), s=val("cal-ev-start"), e=val("cal-ev-end")||s;
+  if(!CAL_EVENTO_TIPOS[tipo]||!isoOk(s)||!isoOk(e)){ toast("Informe o tipo e as datas."); return false; }
+  if(e<s){ toast("A data final precisa ser depois da inicial."); return false; }
+  var name=val("cal-ev-name")||CAL_EVENTO_TIPOS[tipo];
+  calCfg().eventos.push({id:uid(),tipo:tipo,start:s,end:e,name:name});
+  audit("Calendário do curso",CAL_EVENTO_TIPOS[tipo]+" incluído: "+fmtDate(s)+(e!==s?" a "+fmtDate(e):"")+" · "+name);
+  save(); render(); toast("Período incluído no calendário do curso.");
+  return false;
+}
+function calEvDel(id){
+  var cfg=calCfg(), e=cfg.eventos.find(function(x){return x.id===id;}); if(!e) return;
+  if(!confirm("Remover \""+(e.name||CAL_EVENTO_TIPOS[e.tipo])+"\" ("+fmtDate(e.start)+(e.end&&e.end!==e.start?" a "+fmtDate(e.end):"")+") do calendário do curso de todos os jovens?")) return;
+  cfg.eventos=cfg.eventos.filter(function(x){return x.id!==id;});
+  audit("Calendário do curso",(CAL_EVENTO_TIPOS[e.tipo]||e.tipo)+" removido: "+fmtDate(e.start)+(e.end&&e.end!==e.start?" a "+fmtDate(e.end):""));
+  save(); render();
+}
+function calFeriadoToggle(key,on){
+  var f=FERIADOS_BASE.find(function(x){return x.key===key;}); if(!f) return;
+  calCfg().feriadosAtivos[key]=!!on;
+  audit("Calendário do curso","Feriado "+(on?"considerado":"desconsiderado")+": "+f.name);
+  save(); render();
 }
 
 /* ============================ AUDITORIA ============================ */
