@@ -1087,6 +1087,11 @@ function alunoForm(id){
     +'<div><label class="f" for="al-status">Situação</label><select id="al-status">'
     +'<option value="ativo"'+(a.status!=="inativo"?" selected":"")+'>Ativo</option>'
     +'<option value="inativo"'+(a.status==="inativo"?" selected":"")+'>Inativo</option></select></div></div>'
+    +'<div class="grid g2"><div><label class="f" for="al-c-teo">Aulas teóricas no contrato (dias)</label>'
+    +'<input id="al-c-teo" type="number" min="0" max="2000" step="1" inputmode="numeric" value="'+esc(a.contratoTeoricas==null?"":a.contratoTeoricas)+'" placeholder="Ex.: 120"></div>'
+    +'<div><label class="f" for="al-c-pra">Aulas práticas no contrato (dias)</label>'
+    +'<input id="al-c-pra" type="number" min="0" max="2000" step="1" inputmode="numeric" value="'+esc(a.contratoPraticas==null?"":a.contratoPraticas)+'" placeholder="Ex.: 200"></div></div>'
+    +'<p class="muted small">Totais que vão para o calendário de aprendizagem. As horas saem da carga horária diária da turma.</p>'
     +'<label class="f" for="al-contact">Contato (telefone/e-mail)</label><input id="al-contact" type="text" value="'+esc(a.contact||"")+'">'
     +'<div class="row" style="margin-top:1rem"><button class="btn primary">Salvar aluno</button>'
     +'<button type="button" class="btn" onclick="closeModal()">Cancelar</button></div></form>');
@@ -1097,8 +1102,11 @@ function alunoSave(ev,id){
   var dup=S.alunos.find(function(x){return x.id!==id && ((cpf&&x.cpf===cpf)||(mat&&x.matricula===mat));});
   if(dup){ toast("Já existe aluno com esse CPF ou matrícula: "+dup.name); return false; }
   if(val("al-entry")&&val("al-end")&&val("al-end")<val("al-entry")){ toast("O término do contrato precisa ser depois do início."); return false; }
+  var cTeo=diasContrato(val("al-c-teo")), cPra=diasContrato(val("al-c-pra"));
+  if(cTeo===undefined||cPra===undefined){ toast("Aulas teóricas e práticas do contrato: use um número inteiro de 0 a 2000 dias (ou deixe vazio)."); return false; }
   var data={name:val("al-name"),cpf:cpf,matricula:mat,turmaId:val("al-turma"),course:val("al-course"),
     empresa:val("al-empresa"),entryDate:val("al-entry"),endDate:val("al-end"),
+    contratoTeoricas:cTeo,contratoPraticas:cPra,
     status:val("al-status"),contact:val("al-contact")};
   if(id){
     Object.assign(alunoById(id),data);
@@ -1624,10 +1632,24 @@ function buildCalendario(a){
     }
     dias[s]={tipo:tipo,cor:cor,rot:rot};
   }
-  var teo=n.inicial+n.letivo+n.teorica, pra=n.pratica;
+  /* Totais: os do contrato (cadastro do jovem) quando os dois estão
+     preenchidos; senão, a contagem do próprio calendário. */
+  var calTeo=n.inicial+n.letivo+n.teorica, calPra=n.pratica;
+  var doContrato=temTotaisContrato(a);
+  var teo=doContrato?a.contratoTeoricas:calTeo, pra=doContrato?a.contratoPraticas:calPra;
   return {aluno:a,turma:t,anos:anos,dias:dias,feriados:ferList,n:n,carga:carga,diaTeorico:dia,
-          nIni:nIni,teo:teo,pra:pra,meses:mesesEntre(a.entryDate,a.endDate),
+          nIni:nIni,teo:teo,pra:pra,calTeo:calTeo,calPra:calPra,fonte:doContrato?"contrato":"calendario",
+          meses:mesesEntre(a.entryDate,a.endDate),
           pctTeo:(teo+pra)?teo/(teo+pra)*100:0};
+}
+/* "" ou vazio → null (não informado); inteiro 0–2000 → número; outro → undefined (inválido). */
+function diasContrato(v){
+  v=String(v==null?"":v).trim();
+  if(v==="") return null;
+  return /^\d{1,4}$/.test(v)&&Number(v)<=2000 ? Number(v) : undefined;
+}
+function temTotaisContrato(a){
+  return typeof a.contratoTeoricas==="number" && typeof a.contratoPraticas==="number";
 }
 
 function calMesHtml(y,m,c){
@@ -1674,8 +1696,8 @@ function calSheetHtml(c){
     +'<tr><td>Carga horária diária</td><td colspan="2">'+cargaTxt+'</td></tr>'
     +'<tr><td>Aula teórica semanal</td><td colspan="2">'+DIAS_SEMANA_LONGOS[c.diaTeorico]+'</td></tr>'
     +'<tr><td>Encontros iniciais</td><td colspan="2">'+c.n.inicial+'</td></tr>'
-    +'<tr><td>Total teóricas <span class="cal-obs">(com encontros iniciais)</span></td><td>'+c.teo+'</td><td>Total em horas: '+calNum(c.teo*c.carga)+'</td></tr>'
-    +'<tr><td>Total práticas</td><td>'+c.pra+'</td><td>Total em horas: '+calNum(c.pra*c.carga)+'</td></tr>'
+    +'<tr><td>Total teóricas'+(c.fonte==="contrato"?"":' <span class="cal-obs">(contado no calendário, com encontros iniciais)</span>')+'</td><td>'+c.teo+'</td><td>Total em horas: '+calNum(c.teo*c.carga)+'</td></tr>'
+    +'<tr><td>Total práticas'+(c.fonte==="contrato"?"":' <span class="cal-obs">(contado no calendário)</span>')+'</td><td>'+c.pra+'</td><td>Total em horas: '+calNum(c.pra*c.carga)+'</td></tr>'
     +'<tr><td>Total teóricas + práticas</td><td>'+(c.teo+c.pra)+'</td><td>Total em horas: '+calNum((c.teo+c.pra)*c.carga)+'</td></tr>'
     +'<tr><td>Recesso do curso (dias úteis)</td><td colspan="2">'+c.n.recesso+'</td></tr>'
     +'<tr><td>Feriados em dias úteis</td><td colspan="2">'+c.n.feriado+'</td></tr>'
@@ -1699,6 +1721,13 @@ function vCalendario(){
   }
   if(!a.empresa) avisos.push("Falta a empresa no cadastro do jovem.");
   if(!c.erro&&c.meses>24) avisos.push("O contrato tem "+c.meses+" meses. O contrato de aprendizagem tem no máximo 2 anos (CLT, art. 428 § 3º): confira as datas.");
+  if(!c.erro&&c.fonte!=="contrato") avisos.push("Os totais de aulas teóricas e práticas ainda não foram preenchidos no cadastro do jovem: "
+    +"o calendário mostra a contagem dos próprios dias ("+c.calTeo+" teóricas e "+c.calPra+" práticas).");
+  var confere = (!c.erro&&c.fonte==="contrato")
+    ? '<div class="alert info">Totais do contrato: <b>'+c.teo+' teóricas</b> e <b>'+c.pra+' práticas</b>. '
+      +'Conferência pelo calendário: '+c.calTeo+' dias teóricos (com encontros iniciais) e '+c.calPra+' práticos.'
+      +(c.calTeo!==c.teo||c.calPra!==c.pra?' Os números não batem — confira o contrato ou o calendário do curso.':' Os números batem.')+'</div>'
+    : "";
   var top='<div class="no-print"><p class="row"><button class="btn sm" onclick="go(\'perfil\',\''+a.id+'\')">← Perfil de '+esc(a.name.split(" ")[0])+'</button>'
     +'<button class="btn sm" onclick="go(\'alunos\')">Jovens Aprendizes</button></p>'
     +'<h1>Calendário de aprendizagem</h1>'
@@ -1708,6 +1737,7 @@ function vCalendario(){
     +(editor?'<button class="btn" onclick="alunoForm(\''+a.id+'\')">Editar cadastro do jovem</button>':"")
     +(t&&can("admin")?'<button class="btn" onclick="turmaForm(\''+t.id+'\')">Editar turma</button>':"")+'</p>'
     +(avisos.length?'<div class="alert warn">'+avisos.join("<br>")+'</div>':"")
+    +confere
     +'</div>';
   if(c.erro) return top+'<div class="alert err">'+esc(c.erro)+'</div>'+(editor?calLicencasCard(a)+calCursoCard():"");
   return top+calSheetHtml(c)+(editor?calLicencasCard(a)+calCursoCard():"");
